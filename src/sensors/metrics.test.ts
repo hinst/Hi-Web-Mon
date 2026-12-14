@@ -54,3 +54,65 @@ test("ram total is rounded to whole GB", () => {
 test("hardwareID", () => {
 	expect(hardwareID("/intelcpu/0/load/0")).toBe("/intelcpu/0");
 });
+
+/** One NIC's sensor set, as LHM reports it. */
+const nic = (
+	id: string,
+	hardware: string,
+	upGB: number,
+	downGB: number,
+	upKBps: number,
+	downKBps: number,
+): Reading[] => [
+	{ hardware, hardwareId: id, name: "Data Uploaded", type: "Data", sensorId: `${id}/data/2`, value: upGB, raw: `${upGB} GB` },
+	{ hardware, hardwareId: id, name: "Data Downloaded", type: "Data", sensorId: `${id}/data/3`, value: downGB, raw: `${downGB} GB` },
+	{ hardware, hardwareId: id, name: "Upload Speed", type: "Throughput", sensorId: `${id}/throughput/7`, value: upKBps, raw: `${upKBps} KB/s` },
+	{ hardware, hardwareId: id, name: "Download Speed", type: "Throughput", sensorId: `${id}/throughput/8`, value: downKBps, raw: `${downKBps} KB/s` },
+];
+
+test("network picks the busiest OS-active adapter", () => {
+	const readings: Reading[] = [
+		...nic("/nic/a", "vEthernet (WSL)", 0, 0, 0, 0),
+		...nic("/nic/b", "Ethernet", 1.5, 4.3, 1.2, 5.9),
+		// Busier, but no non-internal IPv4 address on the OS side.
+		...nic("/nic/c", "WiFi", 99, 99, 100, 100),
+	];
+	const m = select({ time: new Date(), readings }, new Set(["Ethernet", "vEthernet (WSL)"]));
+	expect(m.netName).toBe("Ethernet");
+	expect(m.netUp).toBe(1.2);
+	expect(m.netDown).toBe(5.9);
+});
+
+test("network without OS interface names falls back to all adapters", () => {
+	const readings: Reading[] = [
+		...nic("/nic/a", "Ethernet", 0, 0, 0, 0),
+		...nic("/nic/b", "WiFi", 2, 3, 1, 2),
+	];
+	const m = select({ time: new Date(), readings });
+	expect(m.netName).toBe("WiFi");
+	expect(m.netUp).toBe(1);
+	expect(m.netDown).toBe(2);
+});
+
+test("network breaks traffic ties by current speed", () => {
+	const readings: Reading[] = [
+		...nic("/nic/a", "Ethernet", 1, 1, 0, 0),
+		...nic("/nic/b", "WiFi", 1, 1, 5, 5),
+	];
+	const m = select({ time: new Date(), readings });
+	expect(m.netName).toBe("WiFi");
+});
+
+test("network normalizes throughput units to KB/s", () => {
+	const readings = nic("/nic/a", "Ethernet", 0, 0, 0, 0);
+	readings[3] = { ...readings[3], value: 1.5, raw: "1,5 MB/s" };
+	const m = select({ time: new Date(), readings });
+	expect(m.netDown).toBe(1536);
+});
+
+test("network without sensors", () => {
+	const m = select({ time: new Date(), readings: [] });
+	expect(m.netUp).toBeNull();
+	expect(m.netDown).toBeNull();
+	expect(m.netName).toBeUndefined();
+});

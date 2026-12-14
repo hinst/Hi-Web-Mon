@@ -9,9 +9,12 @@ export interface Metrics {
 	gpu: number | null;
 	ram: number | null;
 	vram: number | null;
+	netUp: number | null; // KB/s
+	netDown: number | null; // KB/s
 	ramTotalGB?: number;
 	vramTotalGB?: number;
 	gpuName?: string;
+	netName?: string;
 	error?: string;
 }
 
@@ -21,8 +24,18 @@ function toGB(r: Reading): number {
 	return /\bMB\b/i.test(r.raw) ? r.value / 1024 : r.value;
 }
 
-/** Picks CPU / GPU / RAM / VRAM usage from a snapshot. */
-export function select(snap: Snapshot): Metrics {
+/** Normalizes a throughput reading to KB/s using its unit suffix. */
+function toKBps(r: Reading): number {
+	if (/\bGB\/s\b/i.test(r.raw)) return r.value * 1024 * 1024;
+	if (/\bMB\/s\b/i.test(r.raw)) return r.value * 1024;
+	if (/\bKB\/s\b/i.test(r.raw)) return r.value;
+	return r.value / 1024; // B/s
+}
+
+/** Picks CPU / GPU / RAM / VRAM usage and network throughput from a snapshot.
+ * `activeIfaces`: OS interface names with a non-internal IPv4 address;
+ * LHM names its NIC hardware the same way. */
+export function select(snap: Snapshot, activeIfaces?: ReadonlySet<string>): Metrics {
 	const m: Metrics = {
 		t: snap.time.toISOString(),
 		ok: true,
@@ -30,6 +43,8 @@ export function select(snap: Snapshot): Metrics {
 		gpu: null,
 		ram: null,
 		vram: null,
+		netUp: null,
+		netDown: null,
 	};
 	const rs = snap.readings;
 
@@ -85,6 +100,41 @@ export function select(snap: Snapshot): Metrics {
 			m.vram = (used.value / total.value) * 100;
 			m.vramTotalGB = toGB(total);
 		}
+	}
+
+	// Network: the primary adapter carries the most cumulative traffic.
+	// Restrict to OS-active interfaces when their names match LHM's NICs.
+	const nics = new Map<string, Reading[]>();
+	for (const r of rs) {
+		if (!r.hardwareId.startsWith("/nic/")) continue;
+		const list = nics.get(r.hardwareId);
+		if (list) list.push(r);
+		else nics.set(r.hardwareId, [r]);
+	}
+	let candidates = [...nics.values()];
+	if (activeIfaces?.size) {
+		const active = candidates.filter((list) => activeIfaces.has(list[0].hardware));
+		if (active.length) candidates = active;
+	}
+	let best: Reading[] | undefined;
+	let bestTraffic = -1;
+	let bestSpeed = -1;
+	for (const list of candidates) {
+		const sum = (name: string) => list.find((r) => r.name === name)?.value ?? 0;
+		const traffic = sum("Data Uploaded") + sum("Data Downloaded");
+		const speed = sum("Upload Speed") + sum("Download Speed");
+		if (traffic > bestTraffic || (traffic === bestTraffic && speed > bestSpeed)) {
+			best = list;
+			bestTraffic = traffic;
+			bestSpeed = speed;
+		}
+	}
+	if (best) {
+		m.netName = best[0].hardware;
+		const up = best.find((r) => r.name === "Upload Speed");
+		const down = best.find((r) => r.name === "Download Speed");
+		if (up) m.netUp = toKBps(up);
+		if (down) m.netDown = toKBps(down);
 	}
 
 	return m;

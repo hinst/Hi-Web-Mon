@@ -57,6 +57,15 @@ function lanAddresses(): string[] {
 	return addrs;
 }
 
+/** Names of interfaces with a non-internal IPv4 address; LHM names NICs the same way. */
+function activeIfaceNames(): Set<string> {
+	const names = new Set<string>();
+	for (const [name, addrs] of Object.entries(networkInterfaces())) {
+		if (addrs?.some((a) => a.family === "IPv4" && !a.internal)) names.add(name);
+	}
+	return names;
+}
+
 const intervalMs = parseDuration(flags.interval!);
 const { hostname, port } = parseAddr(flags.addr!);
 const src = new LHM(flags.lhm!);
@@ -78,7 +87,7 @@ function broadcast(payload: string): void {
 
 async function pollOnce(): Promise<Metrics> {
 	try {
-		return select(await src.poll());
+		return select(await src.poll(), activeIfaceNames());
 	} catch (err) {
 		return {
 			t: new Date().toISOString(),
@@ -87,6 +96,8 @@ async function pollOnce(): Promise<Metrics> {
 			gpu: null,
 			ram: null,
 			vram: null,
+			netUp: null,
+			netDown: null,
 			error: errMsg(err),
 		};
 	}

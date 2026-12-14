@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
 import { METRICS } from "../typescript/metrics.ts";
 import MetricCard from "./metricCard.tsx";
+import NetworkCard from "./networkCard.tsx";
 
 export default function App() {
 	const [ok, setOk] = useState(false);
@@ -37,6 +38,7 @@ export default function App() {
 						sub={def.key === "gpu" ? metrics?.gpuName : undefined}
 					/>
 				))}
+				<NetworkCard metrics={metrics} />
 			</main>
 		</>
 	);

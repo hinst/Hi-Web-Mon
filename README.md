@@ -1,7 +1,7 @@
 # Hi-Web-Mon
 
 Tiny web hardware monitor: one [Bun](https://bun.com) server serves an HTML page
-with four live charts — **CPU, GPU, RAM, VRAM** usage — fed by
+with five live charts — **CPU, GPU, RAM, VRAM** usage and **Network** IO — fed by
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
 Frontend: vanilla JS + [Chart.js](https://www.chartjs.org/) (npm dependency,
@@ -60,6 +60,7 @@ bun test
 | GPU   | Load `GPU Core` (prefers NVIDIA/AMD over integrated Intel)            |
 | RAM   | Load `Memory`, fallback `Memory Used / (Used + Available)`            |
 | VRAM  | `GPU Memory Used / GPU Memory Total` (Intel: D3D Dedicated Memory)    |
+| Network | `Download Speed` / `Upload Speed` of the primary adapter: the NIC with the most cumulative traffic among interfaces that have a non-internal IPv4 address |
 
 Missing sensors render as gaps. Inspect all raw sensors at
 <http://localhost:30003/api/sensors> to tweak selection in `src/sensors/metrics.ts`.
@@ -69,9 +70,9 @@ Missing sensors render as gaps. Inspect all raw sensors at
 ```
 src/index.ts               HTTP server, SSE hub, poll loop
 src/sensors/lhm.ts         LHM data.json client + tree flattener
-src/sensors/metrics.ts     picks the four metrics
+src/sensors/metrics.ts     picks the metrics
 src/sensors/metrics.test.ts  tests (bun test)
-src/web/                   UI sources (index.html, app.js)
+src/web/                   UI sources (index.html, css/, tsx/, typescript/)
 dist/app.js                bundled frontend (bun run build:web, gitignored)
 third_party/               LibreHardwareMonitor (from LibreHardwareMonitor.zip)
 ```

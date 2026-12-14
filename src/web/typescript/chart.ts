@@ -1,11 +1,12 @@
 import Chart from "chart.js/auto";
+import type { ChartDataset, ScaleOptions, TooltipItem } from "chart.js";
 
 const WINDOW_S = 300; // rolling 5-minute window
 
 /** Pre-parsed chart point; y is null when the sensor has no data (gap). */
 export interface Point {
 	x: number; // unix seconds
-	y: number | null; // percent
+	y: number | null;
 }
 
 const fmtTime = (tSec: number): string =>
@@ -16,30 +17,45 @@ export const fmtPercent = (value: number | null): string =>
 
 const fmtGB = (v: number): string => Math.round(v * 10) / 10 + " GB";
 
-/** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place). */
-export function createMetricChart(
+/** Formats a throughput given in KB/s. */
+export const fmtRate = (kbps: number | null): string => {
+	if (kbps == null) return "–";
+	if (kbps >= 1024 * 1024) return (kbps / (1024 * 1024)).toFixed(1) + " GB/s";
+	if (kbps >= 1024) return (kbps / 1024).toFixed(1) + " MB/s";
+	if (kbps >= 1) return kbps.toFixed(1) + " KB/s";
+	return Math.round(kbps * 1024) + " B/s";
+};
+
+export const NET_DOWN_COLOR = "#4cc2ff";
+export const NET_UP_COLOR = "#f778ba";
+
+const GRID_COLOR = "#2a2e37";
+const TICK_COLOR = "#8a93a2";
+
+function lineDataset(label: string, color: string, buf: Point[]): ChartDataset<"line", Point[]> {
+	return {
+		label,
+		data: buf,
+		borderColor: color,
+		backgroundColor: color + "22",
+		fill: true,
+		borderWidth: 2,
+		pointRadius: 0,
+		pointHitRadius: 6,
+		tension: 0,
+		spanGaps: false,
+	};
+}
+
+function createLineChart(
 	canvas: HTMLCanvasElement,
-	color: string,
-	buf: Point[],
+	datasets: ChartDataset<"line", Point[]>[],
+	y: ScaleOptions<"linear">,
+	tooltipLabel: (ctx: TooltipItem<"line">) => string,
 ): Chart<"line", Point[]> {
-	return new Chart(canvas, {
+	return new Chart<"line", Point[]>(canvas, {
 		type: "line",
-		data: {
-			datasets: [
-				{
-					label: "%",
-					data: buf,
-					borderColor: color,
-					backgroundColor: color + "22",
-					fill: true,
-					borderWidth: 2,
-					pointRadius: 0,
-					pointHitRadius: 6,
-					tension: 0,
-					spanGaps: false,
-				},
-			],
-		},
+		data: { datasets },
 		options: {
 			responsive: true,
 			maintainAspectRatio: false,
@@ -50,34 +66,74 @@ export function createMetricChart(
 				x: {
 					type: "linear",
 					ticks: {
-						color: "#8a93a2",
+						color: TICK_COLOR,
 						maxTicksLimit: 6,
 						maxRotation: 0,
 						callback: (v) => fmtTime(Number(v)),
 					},
-					grid: { color: "#2a2e37" },
-					border: { color: "#2a2e37" },
+					grid: { color: GRID_COLOR },
+					border: { color: GRID_COLOR },
 				},
-				y: {
-					position: "right",
-					min: 0,
-					max: 100,
-					ticks: { color: "#8a93a2", stepSize: 25, callback: (v) => v + "%" },
-					grid: { color: "#2a2e37" },
-					border: { color: "#2a2e37" },
-				},
+				y,
 			},
 			plugins: {
 				legend: { display: false },
 				tooltip: {
 					callbacks: {
 						title: (items) => (items.length ? fmtTime(items[0].parsed.x ?? 0) : ""),
-						label: (ctx) => fmtPercent(ctx.parsed.y),
+						label: tooltipLabel,
 					},
 				},
 			},
 		},
 	});
+}
+
+/** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place). */
+export function createMetricChart(
+	canvas: HTMLCanvasElement,
+	color: string,
+	buf: Point[],
+): Chart<"line", Point[]> {
+	return createLineChart(
+		canvas,
+		[lineDataset("%", color, buf)],
+		{
+			position: "right",
+			min: 0,
+			max: 100,
+			ticks: { color: TICK_COLOR, stepSize: 25, callback: (v) => v + "%" },
+			grid: { color: GRID_COLOR },
+			border: { color: GRID_COLOR },
+		},
+		(ctx) => fmtPercent(ctx.parsed.y),
+	);
+}
+
+const RATE_FLOOR = 10; // KB/s; keeps the axis calm while the link is idle
+
+/** Creates a download/upload chart whose rate axis follows the traffic. */
+export function createNetChart(
+	canvas: HTMLCanvasElement,
+	bufDown: Point[],
+	bufUp: Point[],
+): Chart<"line", Point[]> {
+	return createLineChart(
+		canvas,
+		[
+			lineDataset("Download", NET_DOWN_COLOR, bufDown),
+			lineDataset("Upload", NET_UP_COLOR, bufUp),
+		],
+		{
+			position: "right",
+			min: 0,
+			max: RATE_FLOOR,
+			ticks: { color: TICK_COLOR, stepSize: RATE_FLOOR / 4, callback: (v) => fmtRate(Number(v)) },
+			grid: { color: GRID_COLOR },
+			border: { color: GRID_COLOR },
+		},
+		(ctx) => `${ctx.dataset.label}: ${fmtRate(ctx.parsed.y)}`,
+	);
 }
 
 /** Adds/updates a left-hand GB axis (0..totalGB) aligned with the right % axis.
@@ -100,11 +156,23 @@ export function setGBScale(chart: Chart<"line", Point[]>, totalGB: number | null
 		min: 0,
 		max: totalGB,
 		// 4 steps, matching the 25% steps of the % axis so gridlines align.
-		ticks: { color: "#8a93a2", stepSize: totalGB / 4, callback: (v) => fmtGB(Number(v)) },
-		grid: { drawOnChartArea: false, color: "#2a2e37" },
-		border: { color: "#2a2e37" },
+		ticks: { color: TICK_COLOR, stepSize: totalGB / 4, callback: (v) => fmtGB(Number(v)) },
+		grid: { drawOnChartArea: false, color: GRID_COLOR },
+		border: { color: GRID_COLOR },
 	};
 	chart.update("none");
+}
+
+function trim(buf: Point[], cutoff: number): void {
+	while (buf.length && buf[0].x < cutoff) buf.shift();
+}
+
+/** Slides the rolling time window; returns the cutoff for trimming. */
+function slideWindow(chart: Chart<"line", Point[]>, tSec: number): number {
+	const cutoff = tSec - WINDOW_S;
+	chart.options.scales!.x!.min = cutoff;
+	chart.options.scales!.x!.max = tSec;
+	return cutoff;
 }
 
 /** Appends a sample, trims the rolling window and redraws without animation. */
@@ -115,9 +183,45 @@ export function appendPoint(
 	value: number | null,
 ): void {
 	buf.push({ x: tSec, y: value });
-	const cutoff = tSec - WINDOW_S;
-	while (buf.length && buf[0].x < cutoff) buf.shift();
-	chart.options.scales!.x!.min = cutoff;
-	chart.options.scales!.x!.max = tSec;
+	trim(buf, slideWindow(chart, tSec));
+	chart.update("none");
+}
+
+/** Rounds up to a 1/2/5 × 10^n step so the rate axis stays readable. */
+function niceRateMax(kbps: number): number {
+	const target = Math.max(kbps * 1.1, RATE_FLOOR);
+	const pow = 10 ** Math.floor(Math.log10(target));
+	for (const m of [1, 2, 5]) if (m * pow >= target) return m * pow;
+	return 10 * pow;
+}
+
+/** Grows/shrinks the rate axis to fit the buffered peaks. No-op if unchanged. */
+function setRateScale(chart: Chart<"line", Point[]>, bufDown: Point[], bufUp: Point[]): void {
+	let peak = 0;
+	for (const buf of [bufDown, bufUp]) {
+		for (const p of buf) if (p.y != null && p.y > peak) peak = p.y;
+	}
+	const max = niceRateMax(peak);
+	const y = chart.options.scales!.y!;
+	if (y.max === max) return;
+	y.max = max;
+	(y.ticks as { stepSize?: number }).stepSize = max / 4;
+}
+
+/** Appends a download/upload sample pair and redraws without animation. */
+export function appendNetPoint(
+	chart: Chart<"line", Point[]>,
+	bufDown: Point[],
+	bufUp: Point[],
+	tSec: number,
+	down: number | null,
+	up: number | null,
+): void {
+	bufDown.push({ x: tSec, y: down });
+	bufUp.push({ x: tSec, y: up });
+	const cutoff = slideWindow(chart, tSec);
+	trim(bufDown, cutoff);
+	trim(bufUp, cutoff);
+	setRateScale(chart, bufDown, bufUp);
 	chart.update("none");
 }
