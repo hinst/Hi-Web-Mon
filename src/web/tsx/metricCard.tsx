@@ -1,8 +1,8 @@
 import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
-import { appendPoint, appendVramPoint, createMetricChart, fmtPercent, setGBScale, setMetricColor, VRAM_SHARED_COLOR, type Point } from "../typescript/chart.ts";
-import { metricColor, type MetricDef } from "../typescript/metrics.ts";
+import { appendPoint, appendVramPoint, createMetricChart, fmtPercent, fmtTemp, setGBScale, setMetricColor, VRAM_SHARED_COLOR, type Point } from "../typescript/chart.ts";
+import { metricColor, tempColor, type MetricDef } from "../typescript/metrics.ts";
 
 interface Props {
 	def: MetricDef;
@@ -53,12 +53,29 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	}, [metrics, def.key]);
 
 	const value = metrics ? metrics[def.key] : null;
+	const temp =
+		def.key === "cpu" ? metrics?.cpuTemp ?? null :
+		def.key === "gpu" ? metrics?.gpuTemp ?? null :
+		undefined;
 	const headValue = (
-		<span
-			className="value"
-			style={isVram ? { color: metricColor(def, metrics?.gpuName) } : undefined}
-		>
-			{fmtPercent(value)}
+		<span className="value">
+			{temp !== undefined ? (
+				<>
+					<span className="temp" style={{ color: tempColor(temp) }}>{fmtTemp(temp)}</span>
+					<span className="sep">|</span>
+				</>
+			) : null}
+			{isVram ? (
+				<>
+					<span style={{ color: VRAM_SHARED_COLOR }}>
+						Shared {fmtPercent(metrics?.vramShared ?? null)}
+					</span>
+					<span className="sep">|</span>
+				</>
+			) : null}
+			<span style={isVram ? { color: metricColor(def, metrics?.gpuName) } : undefined}>
+				{fmtPercent(value)}
+			</span>
 		</span>
 	);
 
@@ -69,11 +86,6 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 					{def.title}
 					{sub ? <span className="sub">{sub}</span> : null}
 				</span>
-				{isVram ? (
-					<span className="value mid" style={{ color: VRAM_SHARED_COLOR }}>
-						Shared {fmtPercent(metrics?.vramShared ?? null)}
-					</span>
-				) : null}
 				{headValue}
 			</div>
 			<div className="chart">

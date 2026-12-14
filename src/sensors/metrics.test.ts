@@ -24,7 +24,9 @@ test("select", () => {
 		{ hardware: "Virtual Memory", hardwareId: "/vram", name: "Memory Used", type: "Data", sensorId: "/vram/data/2", value: 71.8, raw: "71,8 GB" },
 		{ hardware: "Virtual Memory", hardwareId: "/vram", name: "Memory Available", type: "Data", sensorId: "/vram/data/3", value: 38.2, raw: "38,2 GB" },
 		{ hardware: "Intel Core i7", hardwareId: "/intelcpu/0", name: "CPU Total", type: "Load", sensorId: "/intelcpu/0/load/0", value: 23.5, raw: "23,5 %" },
+		{ hardware: "Intel Core i7", hardwareId: "/intelcpu/0", name: "CPU Package", type: "Temperature", sensorId: "/intelcpu/0/temperature/0", value: 52.5, raw: "52,5 °C" },
 		{ hardware: "NVIDIA GeForce RTX 3080", hardwareId: "/gpu/0", name: "GPU Core", type: "Load", sensorId: "/gpu/0/load/0", value: 61, raw: "61,0 %" },
+		{ hardware: "NVIDIA GeForce RTX 3080", hardwareId: "/gpu/0", name: "GPU Hot Spot", type: "Temperature", sensorId: "/gpu/0/temperature/1", value: 71.5, raw: "71,5 °C" },
 		{ hardware: "NVIDIA GeForce RTX 3080", hardwareId: "/gpu/0", name: "GPU Memory Used", type: "SmallData", sensorId: "/gpu/0/smalldata/0", value: 2048, raw: "2048 MB" },
 		{ hardware: "NVIDIA GeForce RTX 3080", hardwareId: "/gpu/0", name: "GPU Memory Total", type: "SmallData", sensorId: "/gpu/0/smalldata/1", value: 10240, raw: "10240 MB" },
 		{ hardware: "Generic Memory", hardwareId: "/ram", name: "Memory", type: "Load", sensorId: "/ram/load/0", value: 50, raw: "50,0 %" },
@@ -34,13 +36,75 @@ test("select", () => {
 	const m = select({ time: new Date(), readings });
 	expect(m.ok).toBe(true);
 	expect(m.cpu).toBe(23.5);
+	expect(m.cpuTemp).toBe(52.5);
 	expect(m.gpu).toBe(61);
+	expect(m.gpuTemp).toBe(71.5);
 	expect(m.ram).toBe(50);
 	expect(m.vram).toBe(20);
 	expect(m.vramShared).toBeNull();
 	expect(m.ramTotalGB).toBe(16);
 	expect(m.vramTotalGB).toBe(10);
 	expect(m.gpuName).toBe("NVIDIA GeForce RTX 3080");
+});
+
+const cpuLoad = (id: string): Reading =>
+	({ hardware: "CPU", hardwareId: id, name: "CPU Total", type: "Load", sensorId: `${id}/load/0`, value: 10, raw: "10 %" });
+const cpuTemp = (id: string, name: string, value: number): Reading =>
+	({ hardware: "CPU", hardwareId: id, name, type: "Temperature", sensorId: `${id}/temperature/0`, value, raw: `${value} °C` });
+
+test("cpuTemp prefers package/Tdie over per-core sensors", () => {
+	const readings = [
+		cpuLoad("/intelcpu/0"),
+		cpuTemp("/intelcpu/0", "CPU Core #1", 40),
+		cpuTemp("/intelcpu/0", "Core Max", 48),
+		cpuTemp("/intelcpu/0", "CPU Package", 55),
+		// Temperatures of other hardware must not leak in.
+		cpuTemp("/gpu/0", "GPU Core", 70),
+	];
+	expect(select({ time: new Date(), readings }).cpuTemp).toBe(55);
+});
+
+test("cpuTemp falls back to Tdie, then any core temperature", () => {
+	const amd = [
+		cpuLoad("/amdcpu/0"),
+		cpuTemp("/amdcpu/0", "Core (Tctl/Tdie)", 62),
+		cpuTemp("/amdcpu/0", "CPU Core #1", 50),
+	];
+	expect(select({ time: new Date(), readings: amd }).cpuTemp).toBe(62);
+	const coresOnly = [
+		cpuLoad("/intelcpu/0"),
+		cpuTemp("/intelcpu/0", "CPU Core #1", 41),
+	];
+	expect(select({ time: new Date(), readings: coresOnly }).cpuTemp).toBe(41);
+});
+
+test("cpuTemp is null without a CPU load or temperature sensor", () => {
+	expect(select({ time: new Date(), readings: [] }).cpuTemp).toBeNull();
+	expect(select({ time: new Date(), readings: [cpuLoad("/intelcpu/0")] }).cpuTemp).toBeNull();
+});
+
+const gpuTempReading = (id: string, hardware: string, name: string, value: number): Reading =>
+	({ hardware, hardwareId: id, name, type: "Temperature", sensorId: `${id}/temperature/0`, value, raw: `${value} °C` });
+
+test("gpuTemp uses only the Hot Spot sensor on the selected GPU", () => {
+	const readings = [
+		...gpuMem("/gpu/0", "NVIDIA GeForce RTX 3080", 2048, 10240, null),
+		// Core temperature must not be used as a fallback.
+		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
+		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 78),
+		// Hot spot of another GPU must not leak in.
+		gpuTempReading("/gpu/1", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 90),
+	];
+	expect(select({ time: new Date(), readings }).gpuTemp).toBe(78);
+});
+
+test("gpuTemp is null without a Hot Spot sensor", () => {
+	const noHotSpot = [
+		...gpuMem("/gpu/0", "NVIDIA GeForce RTX 3080", 2048, 10240, null),
+		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
+	];
+	expect(select({ time: new Date(), readings: noHotSpot }).gpuTemp).toBeNull();
+	expect(select({ time: new Date(), readings: [] }).gpuTemp).toBeNull();
 });
 
 /** GPU memory sensors incl. D3D shared, as LHM reports. */

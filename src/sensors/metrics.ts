@@ -14,7 +14,9 @@ export interface Metrics {
 	t: string; // sample time, ISO 8601 UTC (e.g. "2026-02-10T12:34:56.789Z")
 	ok: boolean;
 	cpu: number | null;
+	cpuTemp: number | null; // °C
 	gpu: number | null;
+	gpuTemp: number | null; // °C, hot spot only
 	ram: number | null;
 	vram: number | null;
 	vramShared: number | null; // GPU memory spilled into system RAM, % of dedicated total
@@ -82,9 +84,31 @@ function groupByHardware(
 	return groups;
 }
 
-/** CPU: "CPU Total" load. */
-function selectCpu(rs: Reading[]): number | null {
-	return rs.find((r) => r.type === "Load" && r.name === "CPU Total")?.value ?? null;
+/** CPU: "CPU Total" load; returns the reading itself — the temperature
+ * selection needs its hardware id. */
+function selectCpu(rs: Reading[]): Reading | undefined {
+	return rs.find((r) => r.type === "Load" && r.name === "CPU Total");
+}
+
+/** CPU temperature on the same hardware as the load sensor: prefer the
+ * package/Tdie sensor, then core aggregates, then any core temperature. */
+function selectCpuTemp(rs: Reading[], cpu: Reading | undefined): number | null {
+	if (!cpu) return null;
+	const temps = rs.filter(
+		(r) => r.type === "Temperature" && r.hardwareId === cpu.hardwareId,
+	);
+	const preferred = [
+		"CPU Package", // Intel
+		"Core (Tctl/Tdie)", // AMD
+		"Core (Tdie)",
+		"Core Max",
+		"Core Average",
+	];
+	for (const name of preferred) {
+		const t = temps.find((r) => r.name === name);
+		if (t) return t.value;
+	}
+	return temps[0]?.value ?? null;
 }
 
 /** GPU: "GPU Core" load; prefer discrete (NVIDIA/AMD) over integrated.
@@ -98,6 +122,17 @@ function selectGpu(rs: Reading[]): Reading | undefined {
 		rs.find((r) => r.type === "Load" && r.name === "GPU Core" && isDiscrete(r)) ??
 		rs.find((r) => r.type === "Load" && r.name === "GPU Core")
 	);
+}
+
+/** GPU temperature: the "GPU Hot Spot" sensor on the selected GPU only. */
+function selectGpuTemp(rs: Reading[], gpu: Reading | undefined): number | null {
+	if (!gpu) return null;
+	return rs.find(
+		(r) =>
+			r.type === "Temperature" &&
+			r.name === "GPU Hot Spot" &&
+			r.hardwareId === gpu.hardwareId,
+	)?.value ?? null;
 }
 
 /** RAM: prefer a Load sensor named "Memory"; otherwise Used/(Used+Available).
@@ -225,12 +260,15 @@ export function select(
 	winDisks?: WinDisk[],
 ): Metrics {
 	const rs = snap.readings;
+	const cpu = selectCpu(rs);
 	const gpu = selectGpu(rs);
 	const m: Metrics = {
 		t: snap.time.toISOString(),
 		ok: true,
-		cpu: selectCpu(rs),
+		cpu: cpu?.value ?? null,
+		cpuTemp: selectCpuTemp(rs, cpu),
 		gpu: null,
+		gpuTemp: null,
 		ram: null,
 		vram: null,
 		vramShared: null,
@@ -241,6 +279,7 @@ export function select(
 		m.gpu = gpu.value;
 		m.gpuName = gpu.hardware;
 	}
+	m.gpuTemp = selectGpuTemp(rs, gpu);
 	Object.assign(m, selectRam(rs), selectVram(rs, gpu), selectNet(rs, activeIfaces));
 	const disks = selectDisks(rs, winDisks);
 	if (disks) m.disks = disks;

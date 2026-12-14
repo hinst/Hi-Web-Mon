@@ -16,6 +16,9 @@ const fmtTime = (tSec: number): string =>
 export const fmtPercent = (value: number | null): string =>
 	value == null ? "–" : value.toFixed(1) + " %";
 
+export const fmtTemp = (value: number | null): string =>
+	value == null ? "–" : value.toFixed(1) + " °C";
+
 const fmtGB = (v: number): string => Math.round(v * 10) / 10 + " GB";
 
 /** Formats a throughput given in KB/s. */
