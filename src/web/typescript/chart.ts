@@ -2,7 +2,7 @@ import Chart from "chart.js/auto";
 import type { ChartDataset, ScaleOptions, TooltipItem } from "chart.js";
 import type { DiskMetric } from "../../sensors/metrics.ts";
 
-const WINDOW_S = 300; // rolling 5-minute window
+const WINDOW_S = 600; // rolling 10-minute window
 
 /** Pre-parsed chart point; y is null when the sensor has no data (gap). */
 export interface Point {

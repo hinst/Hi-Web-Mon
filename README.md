@@ -35,7 +35,7 @@ offline). Live updates via Server-Sent Events.
 |--------------|-----------------------------------|---------------------------|
 | `--addr`     | `:30003`                          | Web server listen address |
 | `--lhm`      | `http://localhost:8085/data.json` | LHM data.json URL         |
-| `--interval` | `1s`                              | Sensor poll interval      |
+| `--interval` | `2s`                              | Sensor poll interval      |
 
 Example: `bun start --addr :9000 --interval 500ms`
 (Go-style single-dash flags `-addr`, `-lhm`, `-interval` are also accepted.)

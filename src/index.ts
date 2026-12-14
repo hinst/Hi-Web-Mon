@@ -24,7 +24,7 @@ const { values: flags } = parseArgs({
 	options: {
 		addr: { type: "string", default: ":30003" },
 		lhm: { type: "string", default: "http://localhost:8085/data.json" },
-		interval: { type: "string", default: "1s" },
+		interval: { type: "string", default: "2s" },
 	},
 });
 
