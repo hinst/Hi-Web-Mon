@@ -4,8 +4,9 @@ Tiny web hardware monitor: one [Bun](https://bun.com) server serves an HTML page
 with four live charts — **CPU, GPU, RAM, VRAM** usage — fed by
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
-No runtime dependencies. Frontend: vanilla JS + [uPlot](https://github.com/leeoniya/uPlot)
-(vendored, embedded into the compiled exe). Live updates via Server-Sent Events.
+Frontend: vanilla JS + [Chart.js](https://www.chartjs.org/) (npm dependency,
+bundled into `dist/app.js` and embedded into the compiled exe — no CDN, works
+offline). Live updates via Server-Sent Events.
 
 ## Setup
 
@@ -20,8 +21,10 @@ No runtime dependencies. Frontend: vanilla JS + [uPlot](https://github.com/leeon
    bun start
    ```
 
-   Open <http://localhost:8080>. (`bun install` is only needed for editor
-   type hints; the app itself has zero runtime dependencies.)
+   Open <http://localhost:8080>. Run `bun install` first (Chart.js is bundled
+   from `node_modules`). `bun start` builds the frontend bundle, then starts
+   the server; after editing `src/web/app.js`, re-run `bun run build:web`
+   (or restart `bun dev`).
 
 ## Flags
 
@@ -68,6 +71,7 @@ src/index.ts               HTTP server, SSE hub, poll loop
 src/sensors/lhm.ts         LHM data.json client + tree flattener
 src/sensors/metrics.ts     picks the four metrics
 src/sensors/metrics.test.ts  tests (bun test)
-src/web/                   UI (index.html, app.js, vendored uPlot)
+src/web/                   UI sources (index.html, app.js)
+dist/app.js                bundled frontend (bun run build:web, gitignored)
 third_party/               LibreHardwareMonitor (from LibreHardwareMonitor.zip)
 ```

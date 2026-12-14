@@ -1,5 +1,7 @@
 "use strict";
 
+import Chart from "chart.js/auto";
+
 const WINDOW_S = 300; // rolling 5-minute window
 const METRICS = [
 	{ key: "cpu", color: "#4cc2ff" },
@@ -8,48 +10,83 @@ const METRICS = [
 	{ key: "vram", color: "#bc8cff" },
 ];
 
+const fmtTime = (tSec) =>
+	new Date(tSec * 1000).toLocaleTimeString([], { hour12: false });
+
 const charts = {};
 
 for (const m of METRICS) {
 	const el = document.getElementById("chart-" + m.key);
-	const buf = { t: [], v: [] };
-	const opts = {
-		width: el.clientWidth || 600,
-		height: 220,
-		scales: { x: { time: true }, y: { range: [0, 100] } },
-		series: [
-			{},
-			{
-				label: "%",
-				stroke: m.color,
-				width: 2,
-				fill: m.color + "22",
-				spanGaps: false,
-				value: (u, v) => (v == null ? "–" : v.toFixed(1) + " %"),
+	const canvas = document.createElement("canvas");
+	el.appendChild(canvas);
+	const buf = []; // sorted {x: unixSeconds, y: percent|null} points
+	const chart = new Chart(canvas, {
+		type: "line",
+		data: {
+			datasets: [
+				{
+					label: "%",
+					data: buf,
+					borderColor: m.color,
+					backgroundColor: m.color + "22",
+					fill: true,
+					borderWidth: 2,
+					pointRadius: 0,
+					pointHitRadius: 6,
+					tension: 0,
+					spanGaps: false,
+				},
+			],
+		},
+		options: {
+			responsive: true,
+			maintainAspectRatio: false,
+			animation: false,
+			parsing: false, // data is pre-parsed {x, y}, sorted by x
+			normalized: true,
+			scales: {
+				x: {
+					type: "linear",
+					ticks: {
+						color: "#8a93a2",
+						maxTicksLimit: 6,
+						maxRotation: 0,
+						callback: (v) => fmtTime(v),
+					},
+					grid: { color: "#2a2e37" },
+					border: { color: "#2a2e37" },
+				},
+				y: {
+					min: 0,
+					max: 100,
+					ticks: { color: "#8a93a2", callback: (v) => v + "%" },
+					grid: { color: "#2a2e37" },
+					border: { color: "#2a2e37" },
+				},
 			},
-		],
-		axes: [
-			{ stroke: "#8a93a2", grid: { stroke: "#2a2e37" } },
-			{ stroke: "#8a93a2", grid: { stroke: "#2a2e37" }, values: (u, vals) => vals.map(v => v + "%") },
-		],
-		cursor: { drag: { x: false, y: false } },
-		legend: { show: false },
-	};
-	const plot = new uPlot(opts, [buf.t, buf.v], el);
-	charts[m.key] = { plot, buf, el };
-
-	new ResizeObserver(() => {
-		plot.setSize({ width: el.clientWidth, height: 220 });
-	}).observe(el);
+			plugins: {
+				legend: { display: false },
+				tooltip: {
+					callbacks: {
+						title: (items) => (items.length ? fmtTime(items[0].parsed.x) : ""),
+						label: (ctx) =>
+							ctx.parsed.y == null ? "–" : ctx.parsed.y.toFixed(1) + " %",
+					},
+				},
+			},
+		},
+	});
+	charts[m.key] = { chart, buf };
 }
 
 function push(key, tSec, value) {
-	const { plot, buf } = charts[key];
-	buf.t.push(tSec);
-	buf.v.push(value);
+	const { chart, buf } = charts[key];
+	buf.push({ x: tSec, y: value });
 	const cutoff = tSec - WINDOW_S;
-	while (buf.t.length && buf.t[0] < cutoff) { buf.t.shift(); buf.v.shift(); }
-	plot.setData([buf.t, buf.v], false);
+	while (buf.length && buf[0].x < cutoff) buf.shift();
+	chart.options.scales.x.min = cutoff;
+	chart.options.scales.x.max = tSec;
+	chart.update("none");
 
 	const valEl = document.getElementById("val-" + key);
 	valEl.textContent = value == null ? "–" : value.toFixed(1) + " %";

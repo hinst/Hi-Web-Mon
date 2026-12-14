@@ -1,4 +1,5 @@
 node_modules/
+dist/
 third_party/
 *.exe
 LibreHardwareMonitor.zip

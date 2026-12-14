@@ -7,9 +7,8 @@ import { select, type Metrics } from "./sensors/metrics.ts";
 import indexHTMLFile from "./web/index.html" with { type: "file" };
 // `type: "file"` yields a path string; bun-types models plain HTML imports as HTMLBundle.
 const indexHTML = indexHTMLFile as unknown as string;
-import appJS from "./web/app.js" with { type: "file" };
-import uPlotJS from "./web/vendor/uPlot.iife.min.js" with { type: "file" };
-import uPlotCSS from "./web/vendor/uPlot.min.css" with { type: "file" };
+// Bundled frontend (Chart.js included): `bun run build:web` produces dist/app.js.
+import appJS from "../dist/app.js" with { type: "file" };
 
 // Accept Go-style single-dash flags (-addr) as well as --addr.
 const argv = process.argv
@@ -117,8 +116,6 @@ const staticFiles = new Map<string, string>([
 	["/", indexHTML],
 	["/index.html", indexHTML],
 	["/app.js", appJS],
-	["/vendor/uPlot.iife.min.js", uPlotJS],
-	["/vendor/uPlot.min.css", uPlotCSS],
 ]);
 
 const server = Bun.serve({
