@@ -1,6 +1,6 @@
 import type { Reading, Snapshot } from "./lhm.ts";
 
-/** Compact payload sent to the browser: four usage percentages.
+/** Compact payload sent to the browser.
  * null means "no data" (rendered as a gap in the chart). */
 export interface Metrics {
 	t: string;
@@ -56,7 +56,8 @@ export function select(snap: Snapshot): Metrics {
 	const isRam = (r: Reading) => r.hardwareId.startsWith("/ram");
 	const ramUsed = rs.find((r) => isRam(r) && r.name === "Memory Used");
 	const ramAvail = rs.find((r) => isRam(r) && r.name === "Memory Available");
-	if (ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0) {
+	const ramSumOk = ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0;
+	if (ramSumOk) {
 		// LHM rounds Used/Available to 0.1 GB, so their sum jitters by ±0.1 GB;
 		// physical capacity is a whole number of GB — round to keep the axis stable.
 		m.ramTotalGB = Math.round(toGB(ramUsed) + toGB(ramAvail));
@@ -66,7 +67,7 @@ export function select(snap: Snapshot): Metrics {
 	);
 	if (ramLoad) {
 		m.ram = ramLoad.value;
-	} else if (ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0) {
+	} else if (ramSumOk) {
 		m.ram = (ramUsed.value / (ramUsed.value + ramAvail.value)) * 100;
 	}
 

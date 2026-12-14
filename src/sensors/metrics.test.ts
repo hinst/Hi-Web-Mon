@@ -18,8 +18,7 @@ test("parseValue", () => {
 
 test("select", () => {
 	const readings: Reading[] = [
-		// Virtual Memory (RAM + pagefile) appears before physical RAM in LHM's
-		// tree and uses the same sensor names; it must not be picked for RAM.
+		// Virtual Memory sensors share the physical RAM sensor names.
 		{ hardware: "Virtual Memory", hardwareId: "/vram", name: "Memory", type: "Load", sensorId: "/vram/load/1", value: 65.3, raw: "65,3 %" },
 		{ hardware: "Virtual Memory", hardwareId: "/vram", name: "Memory Used", type: "Data", sensorId: "/vram/data/2", value: 71.8, raw: "71,8 GB" },
 		{ hardware: "Virtual Memory", hardwareId: "/vram", name: "Memory Available", type: "Data", sensorId: "/vram/data/3", value: 38.2, raw: "38,2 GB" },
@@ -38,11 +37,11 @@ test("select", () => {
 	expect(m.ram).toBe(50);
 	expect(m.vram).toBe(20);
 	expect(m.ramTotalGB).toBe(16);
-	expect(m.vramTotalGB).toBe(10); // 10240 MB -> GB
+	expect(m.vramTotalGB).toBe(10);
 	expect(m.gpuName).toBe("NVIDIA GeForce RTX 3080");
 });
 
-test("ram total is rounded to whole GB (Used/Available jitter by ±0.1)", () => {
+test("ram total is rounded to whole GB", () => {
 	const readings: Reading[] = [
 		{ hardware: "Total Memory", hardwareId: "/ram", name: "Memory Used", type: "Data", sensorId: "/ram/data/0", value: 39.7, raw: "39,7 GB" },
 		{ hardware: "Total Memory", hardwareId: "/ram", name: "Memory Available", type: "Data", sensorId: "/ram/data/1", value: 24.2, raw: "24,2 GB" },

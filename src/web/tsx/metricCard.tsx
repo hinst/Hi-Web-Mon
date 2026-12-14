@@ -28,9 +28,8 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 		const chart = chartRef.current;
 		if (!chart || !metrics) return;
 		const tSec = new Date(metrics.t).getTime() / 1000;
-		if (def.key === "ram" || def.key === "vram") {
-			setGBScale(chart, def.key === "ram" ? metrics.ramTotalGB ?? null : metrics.vramTotalGB ?? null);
-		}
+		if (def.key === "ram") setGBScale(chart, metrics.ramTotalGB ?? null);
+		else if (def.key === "vram") setGBScale(chart, metrics.vramTotalGB ?? null);
 		appendPoint(chart, bufRef.current, tSec, metrics[def.key]);
 	}, [metrics, def.key]);
 
