@@ -4,7 +4,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build:web": "bun build src/web/app.js --outfile dist/app.js --minify --target browser",
+		"build:web": "bun build src/web/app.ts --outfile dist/app.js --minify --target browser",
 		"start": "bun run build:web && bun run src/index.ts",
 		"dev": "bun run build:web && bun --watch run src/index.ts",
 		"test": "bun test",
