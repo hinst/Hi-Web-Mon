@@ -1,20 +1,12 @@
 :root {
 	--bg: #14161a; --panel: #1e2128; --fg: #d8dee6; --dim: #8a93a2;
-	--accent: #4cc2ff; --ok: #3fb950; --err: #f85149;
+	--accent: #4cc2ff;
 }
 * { box-sizing: border-box; }
 body {
 	margin: 0; background: var(--bg); color: var(--fg);
 	font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
 }
-header {
-	display: flex; align-items: center; gap: 10px;
-	padding: 12px 20px; border-bottom: 1px solid #2a2e37;
-}
-header h1 { font-size: 16px; margin: 0; font-weight: 600; }
-#status { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
-#dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); }
-#dot.ok { background: var(--ok); }
 main {
 	display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
 	gap: 16px; padding: 16px 20px;

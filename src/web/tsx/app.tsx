@@ -3,13 +3,8 @@ import type { Metrics } from "../../sensors/metrics.ts";
 import { METRICS } from "../typescript/metrics.ts";
 import MetricCard from "./metricCard.tsx";
 
-interface Status {
-	ok: boolean;
-	text: string;
-}
-
 export default function App() {
-	const [status, setStatus] = useState<Status>({ ok: false, text: "connecting…" });
+	const [ok, setOk] = useState(false);
 	const [metrics, setMetrics] = useState<Metrics | null>(null);
 
 	useEffect(() => {
@@ -17,25 +12,22 @@ export default function App() {
 		es.onmessage = (ev: MessageEvent<string>) => {
 			const m: Metrics = JSON.parse(ev.data);
 			if (!m.ok) {
-				setStatus({ ok: false, text: m.error || "no data" });
+				setOk(false);
 				return;
 			}
-			setStatus({ ok: true, text: "live" });
+			setOk(true);
 			setMetrics(m);
 		};
-		es.onerror = () => setStatus({ ok: false, text: "connection lost, retrying…" });
+		es.onerror = () => setOk(false);
 		return () => es.close();
 	}, []);
 
+	useEffect(() => {
+		document.title = ok ? "Hi-Web-Mon" : "Hi-Web-Mon 📵";
+	}, [ok]);
+
 	return (
 		<>
-			<header>
-				<h1>Hi-Web-Mon</h1>
-				<div id="status">
-					<span id="dot" className={status.ok ? "ok" : ""} />
-					<span>{status.text}</span>
-				</div>
-			</header>
 			<main>
 				{METRICS.map((def) => (
 					<MetricCard
