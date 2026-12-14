@@ -1,7 +1,7 @@
 import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
-import { appendPoint, createMetricChart, type Point } from "../typescript/chart.ts";
+import { appendPoint, createMetricChart, fmtPercent, type Point } from "../typescript/chart.ts";
 import type { MetricDef } from "../typescript/metrics.ts";
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
 export default function MetricCard({ def, metrics, sub }: Props) {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
-	const bufRef = useRef<Point[]>([]); // sorted {x: unixSeconds, y: percent|null} points
+	const bufRef = useRef<Point[]>([]);
 
 	useEffect(() => {
 		const chart = createMetricChart(canvasRef.current!, def.color, bufRef.current);
@@ -40,7 +40,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 					{def.title}
 					{sub ? <span className="sub">{sub}</span> : null}
 				</span>
-				<span className="value">{value == null ? "–" : value.toFixed(1) + " %"}</span>
+				<span className="value">{fmtPercent(value)}</span>
 			</div>
 			<div className="chart">
 				<canvas ref={canvasRef} />

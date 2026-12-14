@@ -5,5 +5,4 @@ export const METRICS = [
 	{ key: "vram", title: "VRAM", color: "#bc8cff" },
 ] as const;
 
-export type MetricKey = (typeof METRICS)[number]["key"];
 export type MetricDef = (typeof METRICS)[number];

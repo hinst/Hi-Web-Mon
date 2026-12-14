@@ -8,8 +8,11 @@ export interface Point {
 	y: number | null; // percent
 }
 
-export const fmtTime = (tSec: number): string =>
+const fmtTime = (tSec: number): string =>
 	new Date(tSec * 1000).toLocaleTimeString([], { hour12: false });
+
+export const fmtPercent = (value: number | null): string =>
+	value == null ? "–" : value.toFixed(1) + " %";
 
 /** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place). */
 export function createMetricChart(
@@ -66,10 +69,7 @@ export function createMetricChart(
 				tooltip: {
 					callbacks: {
 						title: (items) => (items.length ? fmtTime(items[0].parsed.x ?? 0) : ""),
-						label: (ctx) => {
-							const y = ctx.parsed.y;
-							return y == null ? "–" : y.toFixed(1) + " %";
-						},
+						label: (ctx) => fmtPercent(ctx.parsed.y),
 					},
 				},
 			},
