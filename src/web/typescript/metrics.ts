@@ -7,7 +7,6 @@ export const METRICS = [
 
 export type MetricDef = (typeof METRICS)[number];
 
-/** AMD GPUs get a red usage chart instead of the default green. */
 export const AMD_GPU_COLOR = "#f85149";
 
 /** Chart color for a metric; the GPU chart turns red for AMD brands. */

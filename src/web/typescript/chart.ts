@@ -39,12 +39,17 @@ export const DISK_PALETTE = [
 const GRID_COLOR = "#2a2e37";
 const TICK_COLOR = "#8a93a2";
 
+/** Translucent area-fill variant of a #RRGGBB color: appends alpha byte 0x22 (~13% opacity). */
+function fillColor(color: string): string {
+	return color + "22";
+}
+
 function lineDataset(label: string, color: string, buf: Point[], fill = true): ChartDataset<"line", Point[]> {
 	return {
 		label,
 		data: buf,
 		borderColor: color,
-		backgroundColor: color + "22",
+		backgroundColor: fillColor(color),
 		fill,
 		borderWidth: 2,
 		pointRadius: 0,
@@ -119,12 +124,12 @@ export function createMetricChart(
 	);
 }
 
-/** Recolors a single-series metric chart (line + fill). No-op if unchanged. */
+/** Recolors a single-series metric chart (line + fill). */
 export function setMetricColor(chart: Chart<"line", Point[]>, color: string): void {
 	const ds = chart.data.datasets[0];
 	if (!ds || ds.borderColor === color) return;
 	ds.borderColor = color;
-	ds.backgroundColor = color + "22";
+	ds.backgroundColor = fillColor(color);
 	chart.update("none");
 }
 
