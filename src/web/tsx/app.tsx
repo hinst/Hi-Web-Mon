@@ -28,18 +28,21 @@ export default function App() {
 		document.title = ok ? "Hi-Web-Mon" : "Hi-Web-Mon 📵";
 	}, [ok]);
 
+	// Card order: CPU, GPU, NETWORK, RAM, VRAM, DISK
+	const cards = METRICS.map((def) => (
+		<MetricCard
+			key={def.key}
+			def={def}
+			metrics={metrics}
+			sub={def.key === "gpu" ? metrics?.gpuName : undefined}
+		/>
+	));
+	cards.splice(2, 0, <NetworkCard key="network" metrics={metrics} />);
+
 	return (
 		<>
 			<main>
-				{METRICS.map((def) => (
-					<MetricCard
-						key={def.key}
-						def={def}
-						metrics={metrics}
-						sub={def.key === "gpu" ? metrics?.gpuName : undefined}
-					/>
-				))}
-				<NetworkCard metrics={metrics} />
+				{cards}
 				<DiskCard metrics={metrics} />
 			</main>
 		</>
