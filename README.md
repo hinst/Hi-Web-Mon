@@ -11,7 +11,9 @@ offline). Live updates via Server-Sent Events.
 
 ## Setup
 
-1. **Run LibreHardwareMonitor** (extracted to `third_party/LibreHardwareMonitor/`):
+1. **Run LibreHardwareMonitor** (download from
+   [LibreHardwareMonitor releases](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases)
+   and extract it anywhere outside this project):
    - Run `LibreHardwareMonitor.exe` **as Administrator** (needed for sensor access).
    - Enable **Options → Remote Web Server → Run** (default port **8085**).
    - Keep it running (minimize to tray).
@@ -83,5 +85,4 @@ src/sensors/metrics.ts     picks the metrics
 src/sensors/metrics.test.ts  tests (bun test)
 src/web/                   UI sources (index.html, css/, tsx/, typescript/)
 dist/app.js                bundled frontend (bun run build:web, gitignored)
-third_party/               LibreHardwareMonitor (from LibreHardwareMonitor.zip)
 ```
