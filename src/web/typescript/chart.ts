@@ -13,11 +13,11 @@ export interface Point {
 const fmtTime = (tSec: number): string =>
 	new Date(tSec * 1000).toLocaleTimeString([], { hour12: false });
 
-export const fmtPercent = (value: number | null): string =>
-	value == null ? "–" : value.toFixed(1) + " %";
+const fmtUnit = (value: number | null, unit: string): string =>
+	value == null ? "–" : value.toFixed(1) + " " + unit;
 
-export const fmtTemp = (value: number | null): string =>
-	value == null ? "–" : value.toFixed(1) + " °C";
+export const fmtPercent = (value: number | null): string => fmtUnit(value, "%");
+export const fmtTemp = (value: number | null): string => fmtUnit(value, "°C");
 
 const fmtGB = (v: number): string => Math.round(v * 10) / 10 + " GB";
 

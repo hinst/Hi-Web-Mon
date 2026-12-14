@@ -49,17 +49,16 @@ test("select", () => {
 
 const cpuLoad = (id: string): Reading =>
 	({ hardware: "CPU", hardwareId: id, name: "CPU Total", type: "Load", sensorId: `${id}/load/0`, value: 10, raw: "10 %" });
-const cpuTemp = (id: string, name: string, value: number): Reading =>
-	({ hardware: "CPU", hardwareId: id, name, type: "Temperature", sensorId: `${id}/temperature/0`, value, raw: `${value} °C` });
+const tempReading = (id: string, hardware: string, name: string, value: number): Reading =>
+	({ hardware, hardwareId: id, name, type: "Temperature", sensorId: `${id}/temperature/0`, value, raw: `${value} °C` });
 
 test("cpuTemp prefers package/Tdie over per-core sensors", () => {
 	const readings = [
 		cpuLoad("/intelcpu/0"),
-		cpuTemp("/intelcpu/0", "CPU Core #1", 40),
-		cpuTemp("/intelcpu/0", "Core Max", 48),
-		cpuTemp("/intelcpu/0", "CPU Package", 55),
-		// Temperatures of other hardware must not leak in.
-		cpuTemp("/gpu/0", "GPU Core", 70),
+		tempReading("/intelcpu/0", "CPU", "CPU Core #1", 40),
+		tempReading("/intelcpu/0", "CPU", "Core Max", 48),
+		tempReading("/intelcpu/0", "CPU", "CPU Package", 55),
+		tempReading("/gpu/0", "GPU", "GPU Core", 70),
 	];
 	expect(select({ time: new Date(), readings }).cpuTemp).toBe(55);
 });
@@ -67,13 +66,13 @@ test("cpuTemp prefers package/Tdie over per-core sensors", () => {
 test("cpuTemp falls back to Tdie, then any core temperature", () => {
 	const amd = [
 		cpuLoad("/amdcpu/0"),
-		cpuTemp("/amdcpu/0", "Core (Tctl/Tdie)", 62),
-		cpuTemp("/amdcpu/0", "CPU Core #1", 50),
+		tempReading("/amdcpu/0", "CPU", "Core (Tctl/Tdie)", 62),
+		tempReading("/amdcpu/0", "CPU", "CPU Core #1", 50),
 	];
 	expect(select({ time: new Date(), readings: amd }).cpuTemp).toBe(62);
 	const coresOnly = [
 		cpuLoad("/intelcpu/0"),
-		cpuTemp("/intelcpu/0", "CPU Core #1", 41),
+		tempReading("/intelcpu/0", "CPU", "CPU Core #1", 41),
 	];
 	expect(select({ time: new Date(), readings: coresOnly }).cpuTemp).toBe(41);
 });
@@ -83,17 +82,12 @@ test("cpuTemp is null without a CPU load or temperature sensor", () => {
 	expect(select({ time: new Date(), readings: [cpuLoad("/intelcpu/0")] }).cpuTemp).toBeNull();
 });
 
-const gpuTempReading = (id: string, hardware: string, name: string, value: number): Reading =>
-	({ hardware, hardwareId: id, name, type: "Temperature", sensorId: `${id}/temperature/0`, value, raw: `${value} °C` });
-
 test("gpuTemp uses only the Hot Spot sensor on the selected GPU", () => {
 	const readings = [
 		...gpuMem("/gpu/0", "NVIDIA GeForce RTX 3080", 2048, 10240, null),
-		// Core temperature must not be used as a fallback.
-		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
-		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 78),
-		// Hot spot of another GPU must not leak in.
-		gpuTempReading("/gpu/1", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 90),
+		tempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
+		tempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 78),
+		tempReading("/gpu/1", "NVIDIA GeForce RTX 3080", "GPU Hot Spot", 90),
 	];
 	expect(select({ time: new Date(), readings }).gpuTemp).toBe(78);
 });
@@ -101,7 +95,7 @@ test("gpuTemp uses only the Hot Spot sensor on the selected GPU", () => {
 test("gpuTemp is null without a Hot Spot sensor", () => {
 	const noHotSpot = [
 		...gpuMem("/gpu/0", "NVIDIA GeForce RTX 3080", 2048, 10240, null),
-		gpuTempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
+		tempReading("/gpu/0", "NVIDIA GeForce RTX 3080", "GPU Core", 60),
 	];
 	expect(select({ time: new Date(), readings: noHotSpot }).gpuTemp).toBeNull();
 	expect(select({ time: new Date(), readings: [] }).gpuTemp).toBeNull();

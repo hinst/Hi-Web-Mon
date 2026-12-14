@@ -268,7 +268,7 @@ export function select(
 		cpu: cpu?.value ?? null,
 		cpuTemp: selectCpuTemp(rs, cpu),
 		gpu: null,
-		gpuTemp: null,
+		gpuTemp: selectGpuTemp(rs, gpu),
 		ram: null,
 		vram: null,
 		vramShared: null,
@@ -279,7 +279,6 @@ export function select(
 		m.gpu = gpu.value;
 		m.gpuName = gpu.hardware;
 	}
-	m.gpuTemp = selectGpuTemp(rs, gpu);
 	Object.assign(m, selectRam(rs), selectVram(rs, gpu), selectNet(rs, activeIfaces));
 	const disks = selectDisks(rs, winDisks);
 	if (disks) m.disks = disks;
