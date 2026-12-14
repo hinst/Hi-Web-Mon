@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"build:web": "bun build src/web/tsx/index.tsx --outdir dist --entry-naming app.[ext] --minify --target browser",
+		"gen:icons": "bun scripts/gen-icons.ts",
 		"start": "bun run build:web && bun run src/index.ts",
 		"dev": "bun run build:web && bun --watch run src/index.ts",
 		"test": "bun test",

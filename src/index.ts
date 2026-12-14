@@ -11,6 +11,8 @@ const indexHTML = indexHTMLFile as unknown as string;
 // Bundled frontend (React + Chart.js): `bun run build:web` produces dist/app.js + dist/app.css.
 import appJS from "../dist/app.js" with { type: "file" };
 import appCSS from "../dist/app.css" with { type: "file" };
+// Favicon / touch icon (see scripts/gen-icons.ts).
+import icon192 from "./web/icons/icon-192.png" with { type: "file" };
 
 // Accept Go-style single-dash flags (-addr) as well as --addr.
 const argv = process.argv
@@ -130,6 +132,7 @@ const staticFiles = new Map<string, string>([
 	["/index.html", indexHTML],
 	["/app.js", appJS],
 	["/app.css", appCSS],
+	["/icon-192.png", icon192],
 ]);
 
 const server = Bun.serve({
