@@ -1,5 +1,6 @@
 import Chart from "chart.js/auto";
 import type { ChartDataset, ScaleOptions, TooltipItem } from "chart.js";
+import type { DiskMetric } from "../../sensors/metrics.ts";
 
 const WINDOW_S = 300; // rolling 5-minute window
 
@@ -29,16 +30,22 @@ export const fmtRate = (kbps: number | null): string => {
 export const NET_DOWN_COLOR = "#4cc2ff";
 export const NET_UP_COLOR = "#f778ba";
 
+/** Series colors for the shared disk chart, cycled per drive. */
+export const DISK_PALETTE = [
+	"#4cc2ff", "#3fb950", "#d29922", "#bc8cff",
+	"#f778ba", "#ff9e64", "#56d4dd", "#e3b341",
+];
+
 const GRID_COLOR = "#2a2e37";
 const TICK_COLOR = "#8a93a2";
 
-function lineDataset(label: string, color: string, buf: Point[]): ChartDataset<"line", Point[]> {
+function lineDataset(label: string, color: string, buf: Point[], fill = true): ChartDataset<"line", Point[]> {
 	return {
 		label,
 		data: buf,
 		borderColor: color,
 		backgroundColor: color + "22",
-		fill: true,
+		fill,
 		borderWidth: 2,
 		pointRadius: 0,
 		pointHitRadius: 6,
@@ -50,6 +57,7 @@ function createLineChart(
 	datasets: ChartDataset<"line", Point[]>[],
 	y: ScaleOptions<"linear">,
 	tooltipLabel: (ctx: TooltipItem<"line">) => string,
+	showLegend = false,
 ): Chart<"line", Point[]> {
 	return new Chart<"line", Point[]>(canvas, {
 		type: "line",
@@ -75,7 +83,10 @@ function createLineChart(
 				y,
 			},
 			plugins: {
-				legend: { display: false },
+				legend: {
+					display: showLegend,
+					labels: { color: "#d8dee6", boxWidth: 12, boxHeight: 12 },
+				},
 				tooltip: {
 					callbacks: {
 						title: (items) => (items.length ? fmtTime(items[0].parsed.x ?? 0) : ""),
@@ -221,5 +232,65 @@ export function appendNetPoint(
 	trim(bufDown, cutoff);
 	trim(bufUp, cutoff);
 	setRateScale(chart, bufDown, bufUp);
+	chart.update("none");
+}
+
+/** One drive's series on the shared disk chart: its buffer plus identity. */
+export interface DiskSeries {
+	id: string;
+	name: string;
+	color: string;
+	buf: Point[];
+}
+
+/** Creates the multi-drive busy-time chart (0..100%, legend on). */
+export function createDiskChart(canvas: HTMLCanvasElement): Chart<"line", Point[]> {
+	return createLineChart(
+		canvas,
+		[],
+		{
+			position: "right",
+			min: 0,
+			max: 100,
+			ticks: { color: TICK_COLOR, stepSize: 25, callback: (v) => v + "%" },
+			grid: { color: GRID_COLOR },
+			border: { color: GRID_COLOR },
+		},
+		(ctx) => `${ctx.dataset.label}: ${fmtPercent(ctx.parsed.y)}`,
+		true,
+	);
+}
+
+/** Reconciles per-drive datasets with the latest sample, appends a point to
+ * each drive, slides the rolling window and redraws. `nextColor` assigns a
+ * palette color to drives seen for the first time. */
+export function appendDiskPoints(
+	chart: Chart<"line", Point[]>,
+	series: Map<string, DiskSeries>,
+	disks: DiskMetric[],
+	tSec: number,
+	nextColor: () => string,
+): void {
+	const present = new Set(disks.map((d) => d.id));
+	for (const [id, s] of series) {
+		if (present.has(id)) continue;
+		const i = chart.data.datasets.findIndex((ds) => ds.data === s.buf);
+		if (i >= 0) chart.data.datasets.splice(i, 1);
+		series.delete(id);
+	}
+	for (const d of disks) {
+		let s = series.get(d.id);
+		if (!s) {
+			s = { id: d.id, name: d.name, color: nextColor(), buf: [] };
+			series.set(d.id, s);
+			chart.data.datasets.push(lineDataset(d.name, s.color, s.buf, false));
+		}
+		const cur = s;
+		const ds = chart.data.datasets.find((ds) => ds.data === cur.buf);
+		if (ds && ds.label !== d.name) ds.label = d.name;
+		cur.buf.push({ x: tSec, y: d.busy });
+	}
+	const cutoff = slideWindow(chart, tSec);
+	for (const s of series.values()) trim(s.buf, cutoff);
 	chart.update("none");
 }

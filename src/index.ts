@@ -2,6 +2,7 @@ import { networkInterfaces } from "node:os";
 import { parseArgs } from "node:util";
 import { errMsg, LHM } from "./sensors/lhm.ts";
 import { select, type Metrics } from "./sensors/metrics.ts";
+import { queryWinDisks, type WinDisk } from "./sensors/disks.ts";
 
 // UI assets. `type: "file"` imports resolve to real paths in dev and get
 // embedded into the single-file exe by `bun build --compile`.
@@ -70,6 +71,16 @@ const intervalMs = parseDuration(flags.interval!);
 const { hostname, port } = parseAddr(flags.addr!);
 const src = new LHM(flags.lhm!);
 
+// Physical-disk → drive-letter map for the disk chart (Windows only).
+let winDisks: WinDisk[] = [];
+if (process.platform === "win32") {
+	winDisks = await queryWinDisks();
+	setInterval(async () => {
+		const next = await queryWinDisks();
+		if (next.length) winDisks = next;
+	}, 60_000);
+}
+
 // Hub: fans out SSE payloads to all connected browsers.
 const clients = new Set<ReadableStreamDefaultController<string>>();
 let latest: string | null = null; // last SSE payload, replayed to new clients
@@ -87,7 +98,7 @@ function broadcast(payload: string): void {
 
 async function pollOnce(): Promise<Metrics> {
 	try {
-		return select(await src.poll(), activeIfaceNames());
+		return select(await src.poll(), activeIfaceNames(), winDisks);
 	} catch (err) {
 		return {
 			t: new Date().toISOString(),

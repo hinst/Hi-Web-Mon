@@ -3,6 +3,7 @@ import type { Metrics } from "../../sensors/metrics.ts";
 import { METRICS } from "../typescript/metrics.ts";
 import MetricCard from "./metricCard.tsx";
 import NetworkCard from "./networkCard.tsx";
+import DiskCard from "./diskCard.tsx";
 
 export default function App() {
 	const [ok, setOk] = useState(false);
@@ -39,6 +40,7 @@ export default function App() {
 					/>
 				))}
 				<NetworkCard metrics={metrics} />
+				<DiskCard metrics={metrics} />
 			</main>
 		</>
 	);

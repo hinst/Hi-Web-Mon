@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { hardwareID, parseValue, type Reading } from "./lhm.ts";
 import { select } from "./metrics.ts";
+import type { WinDisk } from "./disks.ts";
 
 test("parseValue", () => {
 	const cases: [string, number | null][] = [
@@ -114,4 +115,85 @@ test("network without sensors", () => {
 	expect(m.netUp).toBeNull();
 	expect(m.netDown).toBeNull();
 	expect(m.netName).toBeUndefined();
+});
+
+/** One storage device's sensor set, as LHM reports it. */
+const disk = (id: string, hardware: string, busy: number | null): Reading[] => {
+	const rs: Reading[] = [
+		{ hardware, hardwareId: id, name: "Used Space", type: "Load", sensorId: `${id}/load/30`, value: 50, raw: "50,0 %" },
+		{ hardware, hardwareId: id, name: "Read Activity", type: "Load", sensorId: `${id}/load/51`, value: 1, raw: "1,0 %" },
+		{ hardware, hardwareId: id, name: "Write Activity", type: "Load", sensorId: `${id}/load/52`, value: 2, raw: "2,0 %" },
+		{ hardware, hardwareId: id, name: "Read Rate", type: "Throughput", sensorId: `${id}/throughput/54`, value: 100, raw: "100 KB/s" },
+	];
+	if (busy !== null) {
+		rs.push({ hardware, hardwareId: id, name: "Total Activity", type: "Load", sensorId: `${id}/load/53`, value: busy, raw: `${busy} %` });
+	}
+	return rs;
+};
+
+/** Physical-disk → volume-letter map, as WMI reports it on the test machine. */
+const winDisks: WinDisk[] = [
+	{ index: 0, model: "SanDisk SSD PLUS 2000GB", letters: ["A:"] },
+	{ index: 1, model: "SanDisk SSD PLUS 2000GB", letters: ["B:"] },
+	{ index: 2, model: "WDC WDS100T2B0C-00PXH0", letters: ["C:"] },
+];
+
+test("disks report % busy time with Windows drive letters", () => {
+	const readings: Reading[] = [
+		...disk("/nvme/2", "WDC WDS100T2B0C-00PXH0", 0.4),
+		...disk("/ssd/0", "SanDisk SSD PLUS 2000GB ", 12.5),
+		...disk("/ssd/1", "SanDisk SSD PLUS 2000GB ", 87),
+		// A non-storage "Total Activity" load is ignored.
+		{ hardware: "Intel Core i7", hardwareId: "/intelcpu/0", name: "Total Activity", type: "Load", sensorId: "/intelcpu/0/load/9", value: 99, raw: "99 %" },
+	];
+	const m = select({ time: new Date(), readings }, undefined, winDisks);
+	expect(m.disks).toEqual([
+		{ id: "/nvme/2", name: "C:WDC", busy: 0.4 },
+		{ id: "/ssd/0", name: "A:SanDisk", busy: 12.5 },
+		{ id: "/ssd/1", name: "B:SanDisk", busy: 87 },
+	]);
+});
+
+test("identical models are told apart by physical index", () => {
+	const readings: Reading[] = [
+		...disk("/ssd/0", "SanDisk SSD PLUS 2000GB", 1),
+		...disk("/ssd/1", "SanDisk SSD PLUS 2000GB", 2),
+	];
+	const m = select({ time: new Date(), readings }, undefined, winDisks);
+	expect(m.disks?.map((d) => d.name)).toEqual(["A:SanDisk", "B:SanDisk"]);
+});
+
+test("a unique model matches even when the index differs", () => {
+	const readings = disk("/hdd/5", "Seagate BarraCuda", 3);
+	const wd: WinDisk[] = [{ index: 9, model: "Seagate BarraCuda", letters: ["E:"] }];
+	const m = select({ time: new Date(), readings }, undefined, wd);
+	expect(m.disks?.[0].name).toBe("E:Seagate");
+});
+
+test("a disk with several volumes lists all letters", () => {
+	const readings = disk("/hdd/0", "Seagate BarraCuda", 3);
+	const wd: WinDisk[] = [{ index: 0, model: "Seagate BarraCuda", letters: ["C:", "D:"] }];
+	const m = select({ time: new Date(), readings }, undefined, wd);
+	expect(m.disks?.[0].name).toBe("C:,D:Seagate");
+});
+
+test("without a Windows map, labels fall back to sequential letters", () => {
+	const readings: Reading[] = [
+		...disk("/ssd/0", "SanDisk SSD PLUS 2000GB", 1),
+		...disk("/ssd/1", "SanDisk SSD PLUS 2000GB", 2),
+	];
+	const m = select({ time: new Date(), readings });
+	expect(m.disks?.map((d) => d.name)).toEqual(["ASanDisk", "BSanDisk"]);
+});
+
+test("drive without a busy-time sensor reports null", () => {
+	const readings = disk("/hdd/0", "Seagate BarraCuda", null);
+	const wd: WinDisk[] = [{ index: 0, model: "Seagate BarraCuda", letters: ["E:"] }];
+	const m = select({ time: new Date(), readings }, undefined, wd);
+	expect(m.disks).toEqual([{ id: "/hdd/0", name: "E:Seagate", busy: null }]);
+});
+
+test("no storage devices leaves disks unset", () => {
+	const m = select({ time: new Date(), readings: [] });
+	expect(m.disks).toBeUndefined();
 });

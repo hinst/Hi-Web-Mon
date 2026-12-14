@@ -1,7 +1,8 @@
 # Hi-Web-Mon
 
 Tiny web hardware monitor: one [Bun](https://bun.com) server serves an HTML page
-with five live charts — **CPU, GPU, RAM, VRAM** usage and **Network** IO — fed by
+with six live charts — **CPU, GPU, RAM, VRAM** usage, **Network** IO and **Disk**
+busy time — fed by
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
 Frontend: vanilla JS + [Chart.js](https://www.chartjs.org/) (npm dependency,
@@ -61,6 +62,13 @@ bun test
 | RAM   | Load `Memory`, fallback `Memory Used / (Used + Available)`            |
 | VRAM  | `GPU Memory Used / GPU Memory Total` (Intel: D3D Dedicated Memory)    |
 | Network | `Download Speed` / `Upload Speed` of the primary adapter: the NIC with the most cumulative traffic among interfaces that have a non-internal IPv4 address |
+| Disk  | Load `Total Activity` (% busy time) of every storage device (`/hdd`, `/ssd`, `/nvme`); one series per drive on a shared 0–100% chart |
+
+Disk series are labeled `<Windows drive letter><first word of model>` (e.g.
+`C:WDC`, `A:SanDisk`). Letters come from WMI (`src/sensors/disks.ts`), matched
+to LHM devices by physical-drive index and model; identical models are told
+apart by index. Off Windows (or if WMI is unavailable) labels fall back to
+sequential letters (`ASanDisk`, `BSanDisk`).
 
 Missing sensors render as gaps. Inspect all raw sensors at
 <http://localhost:30003/api/sensors> to tweak selection in `src/sensors/metrics.ts`.
@@ -70,6 +78,7 @@ Missing sensors render as gaps. Inspect all raw sensors at
 ```
 src/index.ts               HTTP server, SSE hub, poll loop
 src/sensors/lhm.ts         LHM data.json client + tree flattener
+src/sensors/disks.ts       physical-disk → Windows drive-letter map (WMI)
 src/sensors/metrics.ts     picks the metrics
 src/sensors/metrics.test.ts  tests (bun test)
 src/web/                   UI sources (index.html, css/, tsx/, typescript/)

@@ -1,4 +1,12 @@
 import type { Reading, Snapshot } from "./lhm.ts";
+import type { WinDisk } from "./disks.ts";
+
+/** One storage device's busy-time sample for the shared disk chart. */
+export interface DiskMetric {
+	id: string; // stable hardware id, e.g. "/nvme/2"
+	name: string; // display label, e.g. "C:WDC"
+	busy: number | null; // % busy time ("Total Activity")
+}
 
 /** Compact payload sent to the browser.
  * null means "no data" (rendered as a gap in the chart). */
@@ -15,6 +23,7 @@ export interface Metrics {
 	vramTotalGB?: number;
 	gpuName?: string;
 	netName?: string;
+	disks?: DiskMetric[];
 	error?: string;
 }
 
@@ -32,10 +41,42 @@ function toKBps(r: Reading): number {
 	return r.value / 1024; // B/s
 }
 
-/** Picks CPU / GPU / RAM / VRAM usage and network throughput from a snapshot.
- * `activeIfaces`: OS interface names with a non-internal IPv4 address;
- * LHM names its NIC hardware the same way. */
-export function select(snap: Snapshot, activeIfaces?: ReadonlySet<string>): Metrics {
+/** Sequential drive labels: A, B, … Z, AA, AB, … */
+function driveLetter(i: number): string {
+	let n = i + 1;
+	let s = "";
+	while (n > 0) {
+		n--;
+		s = String.fromCharCode(65 + (n % 26)) + s;
+		n = Math.floor(n / 26);
+	}
+	return s;
+}
+
+/** Resolves a storage device's Windows volume letters (e.g. "C:") by matching
+ * its physical-drive index and model against the WMI disk map. Identical
+ * models are told apart by index; a unique model matches even if its index
+ * differs. Returns null when no letter can be resolved. */
+function resolveLetters(model: string, index: number, winDisks?: WinDisk[]): string | null {
+	if (!winDisks?.length || !Number.isInteger(index)) return null;
+	const norm = (s: string) => s.trim().toLowerCase();
+	const m = norm(model);
+	const byIndex = winDisks.find((d) => d.index === index && norm(d.model) === m);
+	if (byIndex?.letters.length) return byIndex.letters.join(",");
+	const byModel = winDisks.filter((d) => norm(d.model) === m);
+	if (byModel.length === 1 && byModel[0].letters.length) return byModel[0].letters.join(",");
+	return null;
+}
+
+/** Picks CPU / GPU / RAM / VRAM usage, network throughput and disk busy time
+ * from a snapshot. `activeIfaces`: OS interface names with a non-internal IPv4
+ * address; LHM names its NIC hardware the same way. `winDisks`: physical-disk →
+ * volume-letter map used to label the disk chart. */
+export function select(
+	snap: Snapshot,
+	activeIfaces?: ReadonlySet<string>,
+	winDisks?: WinDisk[],
+): Metrics {
 	const m: Metrics = {
 		t: snap.time.toISOString(),
 		ok: true,
@@ -134,6 +175,36 @@ export function select(snap: Snapshot, activeIfaces?: ReadonlySet<string>): Metr
 		const down = best.find((r) => r.name === "Download Speed");
 		if (up) m.netUp = toKBps(up);
 		if (down) m.netDown = toKBps(down);
+	}
+
+	// Disks: every storage device's % busy time ("Total Activity" load),
+	// all drawn on one shared chart.
+	const diskGroups = new Map<string, Reading[]>();
+	for (const r of rs) {
+		if (!/^\/(hdd|ssd|nvme)\//.test(r.hardwareId)) continue;
+		const list = diskGroups.get(r.hardwareId);
+		if (list) list.push(r);
+		else diskGroups.set(r.hardwareId, [r]);
+	}
+	if (diskGroups.size) {
+		const entries = [...diskGroups.entries()].sort(([a], [b]) =>
+			a.localeCompare(b, undefined, { numeric: true }),
+		);
+		// Short label: Windows drive letter + the model's first word
+		// (e.g. "C:WDC"); sequential letters when no map is available.
+		m.disks = entries.map(([id, list], i) => {
+			const model = list[0].hardware;
+			const first = model.trim().split(/\s+/)[0] || "Disk";
+			const letters = resolveLetters(model, Number(id.split("/").pop()), winDisks);
+			const activity = list.find(
+				(r) => r.type === "Load" && r.name === "Total Activity",
+			);
+			return {
+				id,
+				name: `${letters ?? driveLetter(i)}${first}`,
+				busy: activity ? activity.value : null,
+			};
+		});
 	}
 
 	return m;
