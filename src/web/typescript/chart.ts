@@ -30,6 +30,9 @@ export const fmtRate = (kbps: number | null): string => {
 export const NET_DOWN_COLOR = "#4cc2ff";
 export const NET_UP_COLOR = "#f778ba";
 
+/** Second VRAM series: GPU memory spilled into system RAM. */
+export const VRAM_SHARED_COLOR = "#f778ba";
+
 /** Series colors for the shared disk chart, cycled per drive. */
 export const DISK_PALETTE = [
 	"#4cc2ff", "#3fb950", "#d29922", "#bc8cff",
@@ -103,15 +106,20 @@ function createLineChart(
 	});
 }
 
-/** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place). */
+/** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place).
+ * `shared` adds a second "Shared" series (VRAM spilled into RAM); the main
+ * series is then labelled "Dedicated". The legend lives in the card header. */
 export function createMetricChart(
 	canvas: HTMLCanvasElement,
 	color: string,
 	buf: Point[],
+	shared?: { color: string; buf: Point[] },
 ): Chart<"line", Point[]> {
+	const datasets = [lineDataset(shared ? "Dedicated" : "%", color, buf)];
+	if (shared) datasets.push(lineDataset("Shared", shared.color, shared.buf, false));
 	return createLineChart(
 		canvas,
-		[lineDataset("%", color, buf)],
+		datasets,
 		{
 			position: "right",
 			min: 0,
@@ -120,7 +128,8 @@ export function createMetricChart(
 			grid: { color: GRID_COLOR },
 			border: { color: GRID_COLOR },
 		},
-		(ctx) => fmtPercent(ctx.parsed.y),
+		(ctx) =>
+			shared ? `${ctx.dataset.label}: ${fmtPercent(ctx.parsed.y)}` : fmtPercent(ctx.parsed.y),
 	);
 }
 
@@ -207,6 +216,25 @@ export function appendPoint(
 ): void {
 	buf.push({ x: tSec, y: value });
 	trim(buf, slideWindow(chart, tSec));
+	chart.update("none");
+}
+
+/** Appends a dedicated/shared VRAM sample pair and redraws without animation.
+ * The % axis stays fixed at 0..100; shared values above 100 clip at the top
+ * (the header still shows the true percentage). */
+export function appendVramPoint(
+	chart: Chart<"line", Point[]>,
+	buf: Point[],
+	bufShared: Point[],
+	tSec: number,
+	value: number | null,
+	shared: number | null,
+): void {
+	buf.push({ x: tSec, y: value });
+	bufShared.push({ x: tSec, y: shared });
+	const cutoff = slideWindow(chart, tSec);
+	trim(buf, cutoff);
+	trim(bufShared, cutoff);
 	chart.update("none");
 }
 

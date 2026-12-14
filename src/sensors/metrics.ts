@@ -17,6 +17,7 @@ export interface Metrics {
 	gpu: number | null;
 	ram: number | null;
 	vram: number | null;
+	vramShared: number | null; // GPU memory spilled into system RAM, % of dedicated total
 	netUp: number | null; // KB/s
 	netDown: number | null; // KB/s
 	ramTotalGB?: number;
@@ -124,12 +125,17 @@ function selectRam(rs: Reading[]): { ram: number | null; ramTotalGB?: number } {
 	return out;
 }
 
-/** VRAM: GPU Memory Used / GPU Memory Total on the selected GPU. */
+/** VRAM: GPU Memory Used / GPU Memory Total on the selected GPU.
+ * Also reports shared GPU memory (system RAM the GPU spilled into) as a
+ * percentage of the dedicated total, so both chart lines share one %/GB axis. */
 function selectVram(
 	rs: Reading[],
 	gpu: Reading | undefined,
-): { vram: number | null; vramTotalGB?: number } {
-	const out: { vram: number | null; vramTotalGB?: number } = { vram: null };
+): { vram: number | null; vramShared: number | null; vramTotalGB?: number } {
+	const out: { vram: number | null; vramShared: number | null; vramTotalGB?: number } = {
+		vram: null,
+		vramShared: null,
+	};
 	if (!gpu) return out;
 	const gpuID = gpu.hardwareId;
 	let used = rs.find((r) => r.hardwareId === gpuID && r.name === "GPU Memory Used");
@@ -142,6 +148,12 @@ function selectVram(
 	if (used && total && total.value > 0) {
 		out.vram = (used.value / total.value) * 100;
 		out.vramTotalGB = toGB(total);
+		// "D3D Shared Memory Used" is the spill into system RAM only — not the
+		// dedicated+shared sum. Prefer the same hardware as the dedicated sensor.
+		const shared =
+			rs.find((r) => r.hardwareId === used.hardwareId && r.name === "D3D Shared Memory Used") ??
+			rs.find((r) => r.name === "D3D Shared Memory Used");
+		if (shared) out.vramShared = (shared.value / total.value) * 100;
 	}
 	return out;
 }
@@ -224,6 +236,7 @@ export function select(
 		gpu: null,
 		ram: null,
 		vram: null,
+		vramShared: null,
 		netUp: null,
 		netDown: null,
 	};

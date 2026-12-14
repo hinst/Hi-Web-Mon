@@ -107,6 +107,7 @@ async function pollOnce(): Promise<Metrics> {
 			gpu: null,
 			ram: null,
 			vram: null,
+			vramShared: null,
 			netUp: null,
 			netDown: null,
 			error: errMsg(err),

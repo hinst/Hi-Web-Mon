@@ -37,9 +37,49 @@ test("select", () => {
 	expect(m.gpu).toBe(61);
 	expect(m.ram).toBe(50);
 	expect(m.vram).toBe(20);
+	expect(m.vramShared).toBeNull(); // no D3D Shared Memory sensor present
 	expect(m.ramTotalGB).toBe(16);
 	expect(m.vramTotalGB).toBe(10);
 	expect(m.gpuName).toBe("NVIDIA GeForce RTX 3080");
+});
+
+/** GPU memory sensors incl. D3D shared (spill into system RAM), as LHM reports. */
+const gpuMem = (id: string, hardware: string, usedMB: number, totalMB: number, sharedMB: number | null): Reading[] => {
+	const rs: Reading[] = [
+		{ hardware, hardwareId: id, name: "GPU Core", type: "Load", sensorId: `${id}/load/0`, value: 10, raw: "10 %" },
+		{ hardware, hardwareId: id, name: "GPU Memory Used", type: "SmallData", sensorId: `${id}/smalldata/0`, value: usedMB, raw: `${usedMB} MB` },
+		{ hardware, hardwareId: id, name: "GPU Memory Total", type: "SmallData", sensorId: `${id}/smalldata/2`, value: totalMB, raw: `${totalMB} MB` },
+	];
+	if (sharedMB !== null) {
+		rs.push({ hardware, hardwareId: id, name: "D3D Shared Memory Used", type: "SmallData", sensorId: `${id}/smalldata/6`, value: sharedMB, raw: `${sharedMB} MB` });
+	}
+	return rs;
+};
+
+test("vram shared reports only the spill into RAM, scaled to dedicated total", () => {
+	// 2 GB dedicated used of 10 GB; 0.5 GB spilled into system RAM.
+	const m = select({ time: new Date(), readings: gpuMem("/gpu-amd/0", "AMD Radeon RX 7900", 2048, 10240, 512) });
+	expect(m.vram).toBe(20);
+	expect(m.vramShared).toBe(5); // 512 / 10240, NOT (2048+512) / 10240
+	expect(m.vramTotalGB).toBe(10);
+});
+
+test("vram shared without a shared sensor is null", () => {
+	const m = select({ time: new Date(), readings: gpuMem("/gpu/0", "NVIDIA GeForce RTX 3080", 2048, 10240, null) });
+	expect(m.vram).toBe(20);
+	expect(m.vramShared).toBeNull();
+});
+
+test("vram shared follows the Intel D3D dedicated fallback", () => {
+	const readings: Reading[] = [
+		{ hardware: "Intel UHD", hardwareId: "/gpu-intel/0", name: "GPU Core", type: "Load", sensorId: "/gpu-intel/0/load/0", value: 5, raw: "5 %" },
+		{ hardware: "Intel UHD", hardwareId: "/gpu-intel/0", name: "D3D Dedicated Memory Used", type: "SmallData", sensorId: "/gpu-intel/0/smalldata/3", value: 1024, raw: "1024 MB" },
+		{ hardware: "Intel UHD", hardwareId: "/gpu-intel/0", name: "D3D Dedicated Memory Total", type: "SmallData", sensorId: "/gpu-intel/0/smalldata/5", value: 4096, raw: "4096 MB" },
+		{ hardware: "Intel UHD", hardwareId: "/gpu-intel/0", name: "D3D Shared Memory Used", type: "SmallData", sensorId: "/gpu-intel/0/smalldata/6", value: 2048, raw: "2048 MB" },
+	];
+	const m = select({ time: new Date(), readings });
+	expect(m.vram).toBe(25);
+	expect(m.vramShared).toBe(50);
 });
 
 test("ram total is rounded to whole GB", () => {
