@@ -37,13 +37,13 @@ test("select", () => {
 	expect(m.gpu).toBe(61);
 	expect(m.ram).toBe(50);
 	expect(m.vram).toBe(20);
-	expect(m.vramShared).toBeNull(); // no D3D Shared Memory sensor present
+	expect(m.vramShared).toBeNull();
 	expect(m.ramTotalGB).toBe(16);
 	expect(m.vramTotalGB).toBe(10);
 	expect(m.gpuName).toBe("NVIDIA GeForce RTX 3080");
 });
 
-/** GPU memory sensors incl. D3D shared (spill into system RAM), as LHM reports. */
+/** GPU memory sensors incl. D3D shared, as LHM reports. */
 const gpuMem = (id: string, hardware: string, usedMB: number, totalMB: number, sharedMB: number | null): Reading[] => {
 	const rs: Reading[] = [
 		{ hardware, hardwareId: id, name: "GPU Core", type: "Load", sensorId: `${id}/load/0`, value: 10, raw: "10 %" },
@@ -56,11 +56,11 @@ const gpuMem = (id: string, hardware: string, usedMB: number, totalMB: number, s
 	return rs;
 };
 
-test("vram shared reports only the spill into RAM, scaled to dedicated total", () => {
+test("vram shared reports the spill into RAM, scaled to dedicated total", () => {
 	// 2 GB dedicated used of 10 GB; 0.5 GB spilled into system RAM.
 	const m = select({ time: new Date(), readings: gpuMem("/gpu-amd/0", "AMD Radeon RX 7900", 2048, 10240, 512) });
 	expect(m.vram).toBe(20);
-	expect(m.vramShared).toBe(5); // 512 / 10240, NOT (2048+512) / 10240
+	expect(m.vramShared).toBe(5); // 512 / 10240
 	expect(m.vramTotalGB).toBe(10);
 });
 

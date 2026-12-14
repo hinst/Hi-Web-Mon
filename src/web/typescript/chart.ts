@@ -107,8 +107,8 @@ function createLineChart(
 }
 
 /** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place).
- * `shared` adds a second "Shared" series (VRAM spilled into RAM); the main
- * series is then labelled "Dedicated". The legend lives in the card header. */
+ * `shared` adds a second "Shared" series; the main series is then labelled
+ * "Dedicated". The legend lives in the card header. */
 export function createMetricChart(
 	canvas: HTMLCanvasElement,
 	color: string,

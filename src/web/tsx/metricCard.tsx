@@ -17,13 +17,12 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	const bufSharedRef = useRef<Point[]>([]);
 
 	useEffect(() => {
-		const chart =
-			def.key === "vram"
-				? createMetricChart(canvasRef.current!, def.color, bufRef.current, {
-						color: VRAM_SHARED_COLOR,
-						buf: bufSharedRef.current,
-					})
-				: createMetricChart(canvasRef.current!, def.color, bufRef.current);
+		const chart = createMetricChart(
+			canvasRef.current!,
+			def.color,
+			bufRef.current,
+			def.key === "vram" ? { color: VRAM_SHARED_COLOR, buf: bufSharedRef.current } : undefined,
+		);
 		chartRef.current = chart;
 		return () => {
 			chartRef.current = null;
@@ -53,20 +52,14 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	}, [metrics, def.key]);
 
 	const value = metrics ? metrics[def.key] : null;
-	const headValue =
-		def.key === "vram" ? (
-			// Legend + live readouts in the header, like the Network card.
-			<span className="value net">
-				<span style={{ color: metricColor(def, metrics?.gpuName) }}>
-					Dedicated {fmtPercent(metrics?.vram ?? null)}
-				</span>
-				<span style={{ color: VRAM_SHARED_COLOR }}>
-					Shared {fmtPercent(metrics?.vramShared ?? null)}
-				</span>
-			</span>
-		) : (
-			<span className="value">{fmtPercent(value)}</span>
-		);
+	const headValue = (
+		<span
+			className="value"
+			style={def.key === "vram" ? { color: metricColor(def, metrics?.gpuName) } : undefined}
+		>
+			{fmtPercent(value)}
+		</span>
+	);
 
 	return (
 		<div className="card">
@@ -75,6 +68,12 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 					{def.title}
 					{sub ? <span className="sub">{sub}</span> : null}
 				</span>
+				{def.key === "vram" ? (
+					// Shared readout centered in the space between title and dedicated %.
+					<span className="value mid" style={{ color: VRAM_SHARED_COLOR }}>
+						Shared {fmtPercent(metrics?.vramShared ?? null)}
+					</span>
+				) : null}
 				{headValue}
 			</div>
 			<div className="chart">

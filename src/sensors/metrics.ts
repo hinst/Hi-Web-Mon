@@ -125,9 +125,7 @@ function selectRam(rs: Reading[]): { ram: number | null; ramTotalGB?: number } {
 	return out;
 }
 
-/** VRAM: GPU Memory Used / GPU Memory Total on the selected GPU.
- * Also reports shared GPU memory (system RAM the GPU spilled into) as a
- * percentage of the dedicated total, so both chart lines share one %/GB axis. */
+/** VRAM: GPU Memory Used / GPU Memory Total on the selected GPU. */
 function selectVram(
 	rs: Reading[],
 	gpu: Reading | undefined,
@@ -148,8 +146,7 @@ function selectVram(
 	if (used && total && total.value > 0) {
 		out.vram = (used.value / total.value) * 100;
 		out.vramTotalGB = toGB(total);
-		// "D3D Shared Memory Used" is the spill into system RAM only — not the
-		// dedicated+shared sum. Prefer the same hardware as the dedicated sensor.
+		// Prefer the same hardware as the dedicated sensor.
 		const shared =
 			rs.find((r) => r.hardwareId === used.hardwareId && r.name === "D3D Shared Memory Used") ??
 			rs.find((r) => r.name === "D3D Shared Memory Used");
