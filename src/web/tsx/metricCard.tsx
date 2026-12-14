@@ -11,6 +11,7 @@ interface Props {
 }
 
 export default function MetricCard({ def, metrics, sub }: Props) {
+	const isVram = def.key === "vram";
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
 	const bufRef = useRef<Point[]>([]);
@@ -21,7 +22,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 			canvasRef.current!,
 			def.color,
 			bufRef.current,
-			def.key === "vram" ? { color: VRAM_SHARED_COLOR, buf: bufSharedRef.current } : undefined,
+			isVram ? { color: VRAM_SHARED_COLOR, buf: bufSharedRef.current } : undefined,
 		);
 		chartRef.current = chart;
 		return () => {
@@ -35,7 +36,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 		if (!chart || !metrics) return;
 		setMetricColor(chart, metricColor(def, metrics.gpuName));
 		const tSec = new Date(metrics.t).getTime() / 1000;
-		if (def.key === "vram") {
+		if (isVram) {
 			setGBScale(chart, metrics.vramTotalGB ?? null);
 			appendVramPoint(
 				chart,
@@ -55,7 +56,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	const headValue = (
 		<span
 			className="value"
-			style={def.key === "vram" ? { color: metricColor(def, metrics?.gpuName) } : undefined}
+			style={isVram ? { color: metricColor(def, metrics?.gpuName) } : undefined}
 		>
 			{fmtPercent(value)}
 		</span>
@@ -68,8 +69,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 					{def.title}
 					{sub ? <span className="sub">{sub}</span> : null}
 				</span>
-				{def.key === "vram" ? (
-					// Shared readout centered in the space between title and dedicated %.
+				{isVram ? (
 					<span className="value mid" style={{ color: VRAM_SHARED_COLOR }}>
 						Shared {fmtPercent(metrics?.vramShared ?? null)}
 					</span>
