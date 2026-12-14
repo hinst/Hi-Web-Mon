@@ -1,7 +1,7 @@
 import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
-import { appendPoint, createMetricChart, fmtPercent, type Point } from "../typescript/chart.ts";
+import { appendPoint, createMetricChart, fmtPercent, setGBScale, type Point } from "../typescript/chart.ts";
 import type { MetricDef } from "../typescript/metrics.ts";
 
 interface Props {
@@ -28,6 +28,9 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 		const chart = chartRef.current;
 		if (!chart || !metrics) return;
 		const tSec = new Date(metrics.t).getTime() / 1000;
+		if (def.key === "ram" || def.key === "vram") {
+			setGBScale(chart, def.key === "ram" ? metrics.ramTotalGB ?? null : metrics.vramTotalGB ?? null);
+		}
 		appendPoint(chart, bufRef.current, tSec, metrics[def.key]);
 	}, [metrics, def.key]);
 

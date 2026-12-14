@@ -9,8 +9,16 @@ export interface Metrics {
 	gpu: number | null;
 	ram: number | null;
 	vram: number | null;
+	ramTotalGB?: number;
+	vramTotalGB?: number;
 	gpuName?: string;
 	error?: string;
+}
+
+/** Converts a memory reading to GB using its unit suffix
+ * (LHM reports RAM in GB but GPU memory in MB). */
+function toGB(r: Reading): number {
+	return /\bMB\b/i.test(r.raw) ? r.value / 1024 : r.value;
 }
 
 /** Picks CPU / GPU / RAM / VRAM usage from a snapshot. */
@@ -43,17 +51,23 @@ export function select(snap: Snapshot): Metrics {
 	}
 
 	// RAM: prefer a Load sensor named "Memory"; otherwise Used/(Used+Available).
+	// Only the physical RAM node ("/ram"): LHM also exposes "Virtual Memory"
+	// ("/vram", RAM + pagefile) with identically named sensors.
+	const isRam = (r: Reading) => r.hardwareId.startsWith("/ram");
+	const ramUsed = rs.find((r) => isRam(r) && r.name === "Memory Used");
+	const ramAvail = rs.find((r) => isRam(r) && r.name === "Memory Available");
+	if (ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0) {
+		// LHM rounds Used/Available to 0.1 GB, so their sum jitters by ±0.1 GB;
+		// physical capacity is a whole number of GB — round to keep the axis stable.
+		m.ramTotalGB = Math.round(toGB(ramUsed) + toGB(ramAvail));
+	}
 	const ramLoad = rs.find(
-		(r) => r.type === "Load" && r.name === "Memory" && r.hardwareId.includes("ram"),
+		(r) => r.type === "Load" && r.name === "Memory" && isRam(r),
 	);
 	if (ramLoad) {
 		m.ram = ramLoad.value;
-	} else {
-		const used = rs.find((r) => r.name === "Memory Used");
-		const avail = rs.find((r) => r.name === "Memory Available");
-		if (used && avail && used.value + avail.value > 0) {
-			m.ram = (used.value / (used.value + avail.value)) * 100;
-		}
+	} else if (ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0) {
+		m.ram = (ramUsed.value / (ramUsed.value + ramAvail.value)) * 100;
 	}
 
 	// VRAM: GPU Memory Used / GPU Memory Total on the selected GPU.
@@ -68,6 +82,7 @@ export function select(snap: Snapshot): Metrics {
 		}
 		if (used && total && total.value > 0) {
 			m.vram = (used.value / total.value) * 100;
+			m.vramTotalGB = toGB(total);
 		}
 	}
 

@@ -14,6 +14,8 @@ const fmtTime = (tSec: number): string =>
 export const fmtPercent = (value: number | null): string =>
 	value == null ? "–" : value.toFixed(1) + " %";
 
+const fmtGB = (v: number): string => Math.round(v * 10) / 10 + " GB";
+
 /** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place). */
 export function createMetricChart(
 	canvas: HTMLCanvasElement,
@@ -57,6 +59,7 @@ export function createMetricChart(
 					border: { color: "#2a2e37" },
 				},
 				y: {
+					position: "right",
 					min: 0,
 					max: 100,
 					ticks: { color: "#8a93a2", stepSize: 25, callback: (v) => v + "%" },
@@ -75,6 +78,33 @@ export function createMetricChart(
 			},
 		},
 	});
+}
+
+/** Adds/updates a left-hand GB axis (0..totalGB) aligned with the right % axis.
+ * Pass null to remove it. No-op if the total is unchanged. */
+export function setGBScale(chart: Chart<"line", Point[]>, totalGB: number | null): void {
+	const scales = chart.options.scales;
+	if (!scales) return;
+	const current = scales.yGB as { max?: number } | undefined;
+	if (totalGB == null || totalGB <= 0) {
+		if (current) {
+			delete scales.yGB;
+			chart.update("none");
+		}
+		return;
+	}
+	if (current?.max === totalGB) return;
+	scales.yGB = {
+		type: "linear",
+		position: "left",
+		min: 0,
+		max: totalGB,
+		// 4 steps, matching the 25% steps of the % axis so gridlines align.
+		ticks: { color: "#8a93a2", stepSize: totalGB / 4, callback: (v) => fmtGB(Number(v)) },
+		grid: { drawOnChartArea: false, color: "#2a2e37" },
+		border: { color: "#2a2e37" },
+	};
+	chart.update("none");
 }
 
 /** Appends a sample, trims the rolling window and redraws without animation. */
