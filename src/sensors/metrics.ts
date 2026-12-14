@@ -66,89 +66,92 @@ function resolveLetters(model: string, index: number, winDisks?: WinDisk[]): str
 	return null;
 }
 
-/** Picks CPU / GPU / RAM / VRAM usage, network throughput and disk busy time
- * from a snapshot. `activeIfaces`: OS interface names with a non-internal IPv4
- * address; LHM names its NIC hardware the same way. `winDisks`: physical-disk →
- * volume-letter map used to label the disk chart. */
-export function select(
-	snap: Snapshot,
-	activeIfaces?: ReadonlySet<string>,
-	winDisks?: WinDisk[],
-): Metrics {
-	const m: Metrics = {
-		t: snap.time.toISOString(),
-		ok: true,
-		cpu: null,
-		gpu: null,
-		ram: null,
-		vram: null,
-		netUp: null,
-		netDown: null,
-	};
-	const rs = snap.readings;
+/** Groups readings by hardware id, keeping only devices whose id matches. */
+function groupByHardware(
+	rs: Reading[],
+	matches: (id: string) => boolean,
+): Map<string, Reading[]> {
+	const groups = new Map<string, Reading[]>();
+	for (const r of rs) {
+		if (!matches(r.hardwareId)) continue;
+		const list = groups.get(r.hardwareId);
+		if (list) list.push(r);
+		else groups.set(r.hardwareId, [r]);
+	}
+	return groups;
+}
 
-	// CPU: "CPU Total" load.
-	const cpu = rs.find((r) => r.type === "Load" && r.name === "CPU Total");
-	if (cpu) m.cpu = cpu.value;
+/** CPU: "CPU Total" load. */
+function selectCpu(rs: Reading[]): number | null {
+	return rs.find((r) => r.type === "Load" && r.name === "CPU Total")?.value ?? null;
+}
 
-	// GPU: "GPU Core" load; prefer discrete (NVIDIA/AMD) over integrated.
+/** GPU: "GPU Core" load; prefer discrete (NVIDIA/AMD) over integrated.
+ * Returns the reading itself — VRAM selection needs its hardware id. */
+function selectGpu(rs: Reading[]): Reading | undefined {
 	const isDiscrete = (r: Reading) => {
 		const hw = r.hardware.toLowerCase();
 		return hw.includes("nvidia") || hw.includes("amd") || hw.includes("radeon");
 	};
-	const gpu =
+	return (
 		rs.find((r) => r.type === "Load" && r.name === "GPU Core" && isDiscrete(r)) ??
-		rs.find((r) => r.type === "Load" && r.name === "GPU Core");
-	if (gpu) {
-		m.gpu = gpu.value;
-		m.gpuName = gpu.hardware;
-	}
+		rs.find((r) => r.type === "Load" && r.name === "GPU Core")
+	);
+}
 
-	// RAM: prefer a Load sensor named "Memory"; otherwise Used/(Used+Available).
-	// Only the physical RAM node ("/ram"): LHM also exposes "Virtual Memory"
-	// ("/vram", RAM + pagefile) with identically named sensors.
+/** RAM: prefer a Load sensor named "Memory"; otherwise Used/(Used+Available).
+ * Only the physical RAM node ("/ram"): LHM also exposes "Virtual Memory"
+ * ("/vram", RAM + pagefile) with identically named sensors. */
+function selectRam(rs: Reading[]): { ram: number | null; ramTotalGB?: number } {
 	const isRam = (r: Reading) => r.hardwareId.startsWith("/ram");
 	const ramUsed = rs.find((r) => isRam(r) && r.name === "Memory Used");
 	const ramAvail = rs.find((r) => isRam(r) && r.name === "Memory Available");
 	const ramSumOk = ramUsed && ramAvail && ramUsed.value + ramAvail.value > 0;
+	const out: { ram: number | null; ramTotalGB?: number } = { ram: null };
 	if (ramSumOk) {
 		// LHM rounds Used/Available to 0.1 GB, so their sum jitters by ±0.1 GB;
 		// physical capacity is a whole number of GB — round to keep the axis stable.
-		m.ramTotalGB = Math.round(toGB(ramUsed) + toGB(ramAvail));
+		out.ramTotalGB = Math.round(toGB(ramUsed) + toGB(ramAvail));
 	}
 	const ramLoad = rs.find(
 		(r) => r.type === "Load" && r.name === "Memory" && isRam(r),
 	);
 	if (ramLoad) {
-		m.ram = ramLoad.value;
+		out.ram = ramLoad.value;
 	} else if (ramSumOk) {
-		m.ram = (ramUsed.value / (ramUsed.value + ramAvail.value)) * 100;
+		out.ram = (ramUsed.value / (ramUsed.value + ramAvail.value)) * 100;
 	}
+	return out;
+}
 
-	// VRAM: GPU Memory Used / GPU Memory Total on the selected GPU.
-	if (gpu) {
-		const gpuID = gpu.hardwareId;
-		let used = rs.find((r) => r.hardwareId === gpuID && r.name === "GPU Memory Used");
-		let total = rs.find((r) => r.hardwareId === gpuID && r.name === "GPU Memory Total");
-		if (!used) {
-			// Intel fallback: D3D dedicated memory.
-			used = rs.find((r) => r.name === "D3D Dedicated Memory Used");
-			total = rs.find((r) => r.name === "D3D Dedicated Memory Total");
-		}
-		if (used && total && total.value > 0) {
-			m.vram = (used.value / total.value) * 100;
-			m.vramTotalGB = toGB(total);
-		}
+/** VRAM: GPU Memory Used / GPU Memory Total on the selected GPU. */
+function selectVram(
+	rs: Reading[],
+	gpu: Reading | undefined,
+): { vram: number | null; vramTotalGB?: number } {
+	const out: { vram: number | null; vramTotalGB?: number } = { vram: null };
+	if (!gpu) return out;
+	const gpuID = gpu.hardwareId;
+	let used = rs.find((r) => r.hardwareId === gpuID && r.name === "GPU Memory Used");
+	let total = rs.find((r) => r.hardwareId === gpuID && r.name === "GPU Memory Total");
+	if (!used) {
+		// Intel fallback: D3D dedicated memory.
+		used = rs.find((r) => r.name === "D3D Dedicated Memory Used");
+		total = rs.find((r) => r.name === "D3D Dedicated Memory Total");
 	}
+	if (used && total && total.value > 0) {
+		out.vram = (used.value / total.value) * 100;
+		out.vramTotalGB = toGB(total);
+	}
+	return out;
+}
 
-	// Network: the primary adapter carries the most cumulative traffic.
-	const nics = new Map<string, Reading[]>();
-	for (const r of rs) {
-		if (!r.hardwareId.startsWith("/nic/")) continue;
-		const list = nics.get(r.hardwareId);
-		if (list) list.push(r);
-		else nics.set(r.hardwareId, [r]);
-	}
+/** Network: the primary adapter carries the most cumulative traffic. */
+function selectNet(
+	rs: Reading[],
+	activeIfaces?: ReadonlySet<string>,
+): { netName?: string; netUp: number | null; netDown: number | null } {
+	const nics = groupByHardware(rs, (id) => id.startsWith("/nic/"));
 	let candidates = [...nics.values()];
 	if (activeIfaces?.size) {
 		const active = candidates.filter((list) => activeIfaces.has(list[0].hardware));
@@ -167,40 +170,69 @@ export function select(
 			bestSpeed = speed;
 		}
 	}
+	const out: { netName?: string; netUp: number | null; netDown: number | null } = {
+		netUp: null,
+		netDown: null,
+	};
 	if (best) {
-		m.netName = best[0].hardware;
+		out.netName = best[0].hardware;
 		const up = best.find((r) => r.name === "Upload Speed");
 		const down = best.find((r) => r.name === "Download Speed");
-		if (up) m.netUp = toKBps(up);
-		if (down) m.netDown = toKBps(down);
+		if (up) out.netUp = toKBps(up);
+		if (down) out.netDown = toKBps(down);
 	}
+	return out;
+}
 
-	// Disks: "Total Activity" load per storage device.
-	const diskGroups = new Map<string, Reading[]>();
-	for (const r of rs) {
-		if (!/^\/(hdd|ssd|nvme)\//.test(r.hardwareId)) continue;
-		const list = diskGroups.get(r.hardwareId);
-		if (list) list.push(r);
-		else diskGroups.set(r.hardwareId, [r]);
-	}
-	if (diskGroups.size) {
-		const entries = [...diskGroups.entries()].sort(([a], [b]) =>
-			a.localeCompare(b, undefined, { numeric: true }),
+/** Disks: "Total Activity" load per storage device. */
+function selectDisks(rs: Reading[], winDisks?: WinDisk[]): DiskMetric[] | undefined {
+	const diskGroups = groupByHardware(rs, (id) => /^\/(hdd|ssd|nvme)\//.test(id));
+	if (!diskGroups.size) return undefined;
+	const entries = [...diskGroups.entries()].sort(([a], [b]) =>
+		a.localeCompare(b, undefined, { numeric: true }),
+	);
+	return entries.map(([id, list], i) => {
+		const model = list[0].hardware;
+		const first = model.trim().split(/\s+/)[0] || "Disk";
+		const letters = resolveLetters(model, Number(id.split("/").pop()), winDisks);
+		const activity = list.find(
+			(r) => r.type === "Load" && r.name === "Total Activity",
 		);
-		m.disks = entries.map(([id, list], i) => {
-			const model = list[0].hardware;
-			const first = model.trim().split(/\s+/)[0] || "Disk";
-			const letters = resolveLetters(model, Number(id.split("/").pop()), winDisks);
-			const activity = list.find(
-				(r) => r.type === "Load" && r.name === "Total Activity",
-			);
-			return {
-				id,
-				name: `${letters ?? driveLetter(i)}${first}`,
-				busy: activity ? activity.value : null,
-			};
-		});
-	}
+		return {
+			id,
+			name: `${letters ?? driveLetter(i)}${first}`,
+			busy: activity ? activity.value : null,
+		};
+	});
+}
 
+/** Picks CPU / GPU / RAM / VRAM usage, network throughput and disk busy time
+ * from a snapshot. `activeIfaces`: OS interface names with a non-internal IPv4
+ * address; LHM names its NIC hardware the same way. `winDisks`: physical-disk →
+ * volume-letter map used to label the disk chart. */
+export function select(
+	snap: Snapshot,
+	activeIfaces?: ReadonlySet<string>,
+	winDisks?: WinDisk[],
+): Metrics {
+	const rs = snap.readings;
+	const gpu = selectGpu(rs);
+	const m: Metrics = {
+		t: snap.time.toISOString(),
+		ok: true,
+		cpu: selectCpu(rs),
+		gpu: null,
+		ram: null,
+		vram: null,
+		netUp: null,
+		netDown: null,
+	};
+	if (gpu) {
+		m.gpu = gpu.value;
+		m.gpuName = gpu.hardware;
+	}
+	Object.assign(m, selectRam(rs), selectVram(rs, gpu), selectNet(rs, activeIfaces));
+	const disks = selectDisks(rs, winDisks);
+	if (disks) m.disks = disks;
 	return m;
 }
