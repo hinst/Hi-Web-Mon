@@ -131,7 +131,6 @@ const disk = (id: string, hardware: string, busy: number | null): Reading[] => {
 	return rs;
 };
 
-/** Physical-disk → volume-letter map, as WMI reports it on the test machine. */
 const winDisks: WinDisk[] = [
 	{ index: 0, model: "SanDisk SSD PLUS 2000GB", letters: ["A:"] },
 	{ index: 1, model: "SanDisk SSD PLUS 2000GB", letters: ["B:"] },
@@ -143,7 +142,6 @@ test("disks report % busy time with Windows drive letters", () => {
 		...disk("/nvme/2", "WDC WDS100T2B0C-00PXH0", 0.4),
 		...disk("/ssd/0", "SanDisk SSD PLUS 2000GB ", 12.5),
 		...disk("/ssd/1", "SanDisk SSD PLUS 2000GB ", 87),
-		// A non-storage "Total Activity" load is ignored.
 		{ hardware: "Intel Core i7", hardwareId: "/intelcpu/0", name: "Total Activity", type: "Load", sensorId: "/intelcpu/0/load/9", value: 99, raw: "99 %" },
 	];
 	const m = select({ time: new Date(), readings }, undefined, winDisks);
@@ -152,15 +150,6 @@ test("disks report % busy time with Windows drive letters", () => {
 		{ id: "/ssd/0", name: "A:SanDisk", busy: 12.5 },
 		{ id: "/ssd/1", name: "B:SanDisk", busy: 87 },
 	]);
-});
-
-test("identical models are told apart by physical index", () => {
-	const readings: Reading[] = [
-		...disk("/ssd/0", "SanDisk SSD PLUS 2000GB", 1),
-		...disk("/ssd/1", "SanDisk SSD PLUS 2000GB", 2),
-	];
-	const m = select({ time: new Date(), readings }, undefined, winDisks);
-	expect(m.disks?.map((d) => d.name)).toEqual(["A:SanDisk", "B:SanDisk"]);
 });
 
 test("a unique model matches even when the index differs", () => {

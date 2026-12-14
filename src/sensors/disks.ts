@@ -1,5 +1,4 @@
 // Maps physical disks to their Windows volume letters (C:, D:, …) via WMI.
-// LHM's data.json only reports drive models, so the letters come from the OS.
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -23,8 +22,7 @@ Get-CimInstance Win32_DiskDrive | ForEach-Object {
   [PSCustomObject]@{ Index = $d.Index; Model = $d.Model; Letters = ($letters -join ',') }
 } | ConvertTo-Json -Compress`;
 
-/** Reads the physical-disk → drive-letter map. Returns [] off Windows or on
- * any failure so callers can fall back to model-only labels. */
+/** Reads the physical-disk → drive-letter map; returns [] on failure. */
 export async function queryWinDisks(): Promise<WinDisk[]> {
 	try {
 		const { stdout } = await execFileAsync(

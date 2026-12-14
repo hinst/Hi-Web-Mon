@@ -53,10 +53,8 @@ function driveLetter(i: number): string {
 	return s;
 }
 
-/** Resolves a storage device's Windows volume letters (e.g. "C:") by matching
- * its physical-drive index and model against the WMI disk map. Identical
- * models are told apart by index; a unique model matches even if its index
- * differs. Returns null when no letter can be resolved. */
+/** Resolves a storage device's Windows volume letters (e.g. "C:") from the
+ * WMI disk map, matching by physical-drive index and model. */
 function resolveLetters(model: string, index: number, winDisks?: WinDisk[]): string | null {
 	if (!winDisks?.length || !Number.isInteger(index)) return null;
 	const norm = (s: string) => s.trim().toLowerCase();
@@ -177,8 +175,7 @@ export function select(
 		if (down) m.netDown = toKBps(down);
 	}
 
-	// Disks: every storage device's % busy time ("Total Activity" load),
-	// all drawn on one shared chart.
+	// Disks: "Total Activity" load per storage device.
 	const diskGroups = new Map<string, Reading[]>();
 	for (const r of rs) {
 		if (!/^\/(hdd|ssd|nvme)\//.test(r.hardwareId)) continue;
@@ -190,8 +187,6 @@ export function select(
 		const entries = [...diskGroups.entries()].sort(([a], [b]) =>
 			a.localeCompare(b, undefined, { numeric: true }),
 		);
-		// Short label: Windows drive letter + the model's first word
-		// (e.g. "C:WDC"); sequential letters when no map is available.
 		m.disks = entries.map(([id, list], i) => {
 			const model = list[0].hardware;
 			const first = model.trim().split(/\s+/)[0] || "Disk";
