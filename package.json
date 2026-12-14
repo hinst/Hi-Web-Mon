@@ -4,16 +4,20 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build:web": "bun build src/web/app.ts --outfile dist/app.js --minify --target browser",
+		"build:web": "bun build src/web/tsx/index.tsx --outdir dist --entry-naming app.[ext] --minify --target browser",
 		"start": "bun run build:web && bun run src/index.ts",
 		"dev": "bun run build:web && bun --watch run src/index.ts",
 		"test": "bun test",
 		"build": "bun run build:web && bun build --compile --minify --outfile hi-web-mon src/index.ts"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.4.5"
+		"@types/bun": "^1.4.5",
+		"@types/react": "^19.2.17",
+		"@types/react-dom": "^19.2.3"
 	},
 	"dependencies": {
-		"chart.js": "^4.6.3"
+		"chart.js": "^4.6.3",
+		"react": "^19.2.4",
+		"react-dom": "^19.2.4"
 	}
 }
