@@ -42,8 +42,6 @@ function lineDataset(label: string, color: string, buf: Point[]): ChartDataset<"
 		borderWidth: 2,
 		pointRadius: 0,
 		pointHitRadius: 6,
-		tension: 0,
-		spanGaps: false,
 	};
 }
 

@@ -103,7 +103,6 @@ export function select(snap: Snapshot, activeIfaces?: ReadonlySet<string>): Metr
 	}
 
 	// Network: the primary adapter carries the most cumulative traffic.
-	// Restrict to OS-active interfaces when their names match LHM's NICs.
 	const nics = new Map<string, Reading[]>();
 	for (const r of rs) {
 		if (!r.hardwareId.startsWith("/nic/")) continue;

@@ -57,7 +57,7 @@ function lanAddresses(): string[] {
 	return addrs;
 }
 
-/** Names of interfaces with a non-internal IPv4 address; LHM names NICs the same way. */
+/** Names of interfaces with a non-internal IPv4 address. */
 function activeIfaceNames(): Set<string> {
 	const names = new Set<string>();
 	for (const [name, addrs] of Object.entries(networkInterfaces())) {

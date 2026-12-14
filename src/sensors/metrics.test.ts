@@ -74,7 +74,6 @@ test("network picks the busiest OS-active adapter", () => {
 	const readings: Reading[] = [
 		...nic("/nic/a", "vEthernet (WSL)", 0, 0, 0, 0),
 		...nic("/nic/b", "Ethernet", 1.5, 4.3, 1.2, 5.9),
-		// Busier, but no non-internal IPv4 address on the OS side.
 		...nic("/nic/c", "WiFi", 99, 99, 100, 100),
 	];
 	const m = select({ time: new Date(), readings }, new Set(["Ethernet", "vEthernet (WSL)"]));
