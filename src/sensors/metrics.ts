@@ -11,7 +11,7 @@ export interface DiskMetric {
 /** Compact payload sent to the browser.
  * null means "no data" (rendered as a gap in the chart). */
 export interface Metrics {
-	t: string;
+	t: string; // sample time, ISO 8601 UTC (e.g. "2026-02-10T12:34:56.789Z")
 	ok: boolean;
 	cpu: number | null;
 	gpu: number | null;
