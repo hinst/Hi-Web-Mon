@@ -119,6 +119,15 @@ export function createMetricChart(
 	);
 }
 
+/** Recolors a single-series metric chart (line + fill). No-op if unchanged. */
+export function setMetricColor(chart: Chart<"line", Point[]>, color: string): void {
+	const ds = chart.data.datasets[0];
+	if (!ds || ds.borderColor === color) return;
+	ds.borderColor = color;
+	ds.backgroundColor = color + "22";
+	chart.update("none");
+}
+
 const RATE_FLOOR = 10; // KB/s; keeps the axis calm while the link is idle
 
 /** Creates a download/upload chart whose rate axis follows the traffic. */

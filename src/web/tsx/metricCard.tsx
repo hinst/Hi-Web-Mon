@@ -1,8 +1,8 @@
 import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
-import { appendPoint, createMetricChart, fmtPercent, setGBScale, type Point } from "../typescript/chart.ts";
-import type { MetricDef } from "../typescript/metrics.ts";
+import { appendPoint, createMetricChart, fmtPercent, setGBScale, setMetricColor, type Point } from "../typescript/chart.ts";
+import { metricColor, type MetricDef } from "../typescript/metrics.ts";
 
 interface Props {
 	def: MetricDef;
@@ -27,6 +27,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	useEffect(() => {
 		const chart = chartRef.current;
 		if (!chart || !metrics) return;
+		setMetricColor(chart, metricColor(def, metrics.gpuName));
 		const tSec = new Date(metrics.t).getTime() / 1000;
 		if (def.key === "ram") setGBScale(chart, metrics.ramTotalGB ?? null);
 		else if (def.key === "vram") setGBScale(chart, metrics.vramTotalGB ?? null);
