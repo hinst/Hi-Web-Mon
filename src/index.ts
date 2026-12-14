@@ -1,0 +1,147 @@
+import { parseArgs } from "node:util";
+import { errMsg, LHM } from "./sensors/lhm.ts";
+import { select, type Metrics } from "./sensors/metrics.ts";
+
+// UI assets. `type: "file"` imports resolve to real paths in dev and get
+// embedded into the single-file exe by `bun build --compile`.
+import indexHTMLFile from "./web/index.html" with { type: "file" };
+// `type: "file"` yields a path string; bun-types models plain HTML imports as HTMLBundle.
+const indexHTML = indexHTMLFile as unknown as string;
+import appJS from "./web/app.js" with { type: "file" };
+import uPlotJS from "./web/vendor/uPlot.iife.min.js" with { type: "file" };
+import uPlotCSS from "./web/vendor/uPlot.min.css" with { type: "file" };
+
+// Accept Go-style single-dash flags (-addr) as well as --addr.
+const argv = process.argv
+	.slice(2)
+	.map((a) => (/^-(addr|lhm|interval)(=|$)/.test(a) ? "-" + a : a));
+const { values: flags } = parseArgs({
+	args: argv,
+	options: {
+		addr: { type: "string", default: ":8080" },
+		lhm: { type: "string", default: "http://localhost:8085/data.json" },
+		interval: { type: "string", default: "1s" },
+	},
+});
+
+/** Parses Go-style durations: "500ms", "1s", "2m", "1h". */
+function parseDuration(s: string): number {
+	const m = /^(\d+(?:\.\d+)?)(ms|s|m|h)$/.exec(s);
+	if (!m) throw new Error(`invalid interval ${JSON.stringify(s)} (use e.g. 500ms, 1s, 2m)`);
+	const unit = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000 }[m[2] as "ms" | "s" | "m" | "h"];
+	return Number(m[1]) * unit;
+}
+
+/** Splits ":8080" / "localhost:9000" into Bun.serve options. */
+function parseAddr(addr: string): { hostname?: string; port: number } {
+	const i = addr.lastIndexOf(":");
+	const port = Number(i < 0 ? addr : addr.slice(i + 1));
+	if (!Number.isInteger(port) || port < 0 || port > 65535) {
+		throw new Error(`invalid addr ${JSON.stringify(addr)}`);
+	}
+	const host = i < 0 ? "" : addr.slice(0, i);
+	return { hostname: host || undefined, port };
+}
+
+const intervalMs = parseDuration(flags.interval!);
+const { hostname, port } = parseAddr(flags.addr!);
+const src = new LHM(flags.lhm!);
+
+// Hub: fans out SSE payloads to all connected browsers.
+const clients = new Set<ReadableStreamDefaultController<string>>();
+let latest: string | null = null; // last SSE payload, replayed to new clients
+
+function broadcast(payload: string): void {
+	const frame = `data: ${payload}\n\n`;
+	for (const c of clients) {
+		try {
+			c.enqueue(frame);
+		} catch {
+			clients.delete(c); // slow/dead client: drop rather than block
+		}
+	}
+}
+
+async function pollOnce(): Promise<Metrics> {
+	try {
+		return select(await src.poll());
+	} catch (err) {
+		return {
+			t: new Date().toISOString(),
+			ok: false,
+			cpu: null,
+			gpu: null,
+			ram: null,
+			vram: null,
+			error: errMsg(err),
+		};
+	}
+}
+
+setInterval(async () => {
+	const payload = JSON.stringify(await pollOnce());
+	latest = payload;
+	broadcast(payload);
+}, intervalMs);
+
+function sseResponse(req: Request): Response {
+	let ctrl!: ReadableStreamDefaultController<string>;
+	const stream = new ReadableStream<string>({
+		start(c) {
+			ctrl = c;
+			clients.add(c);
+			if (latest !== null) c.enqueue(`data: ${latest}\n\n`);
+		},
+		cancel() {
+			clients.delete(ctrl);
+		},
+	});
+	req.signal.addEventListener("abort", () => {
+		clients.delete(ctrl);
+		try {
+			ctrl.close();
+		} catch {
+			// already closed
+		}
+	});
+	return new Response(stream, {
+		headers: {
+			"Content-Type": "text/event-stream",
+			"Cache-Control": "no-cache",
+			Connection: "keep-alive",
+		},
+	});
+}
+
+const staticFiles = new Map<string, string>([
+	["/", indexHTML],
+	["/index.html", indexHTML],
+	["/app.js", appJS],
+	["/vendor/uPlot.iife.min.js", uPlotJS],
+	["/vendor/uPlot.min.css", uPlotCSS],
+]);
+
+const server = Bun.serve({
+	hostname,
+	port,
+	async fetch(req) {
+		const { pathname } = new URL(req.url);
+		if (pathname === "/events") return sseResponse(req);
+		if (pathname === "/api/sensors") {
+			// Debug: all raw sensors, useful when tweaking metric selection.
+			try {
+				const snap = await src.poll();
+				return Response.json({ time: snap.time.toISOString(), readings: snap.readings });
+			} catch (err) {
+				return Response.json({ error: errMsg(err) }, { status: 502 });
+			}
+		}
+		const file = staticFiles.get(pathname);
+		if (file) return new Response(Bun.file(file));
+		return new Response("Not Found", { status: 404 });
+	},
+});
+
+console.log(
+	`Hi-Web-Mon on http://${hostname ?? "localhost"}:${server.port} (LHM: ${flags.lhm}, interval ${flags.interval})`,
+);
