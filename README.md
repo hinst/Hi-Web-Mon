@@ -21,7 +21,7 @@ offline). Live updates via Server-Sent Events.
    bun start
    ```
 
-   Open <http://localhost:8080>. Run `bun install` first (Chart.js is bundled
+   Open <http://localhost:30003>. Run `bun install` first (Chart.js is bundled
    from `node_modules`). `bun start` builds the frontend bundle, then starts
    the server; after editing `src/web/app.js`, re-run `bun run build:web`
    (or restart `bun dev`).
@@ -30,7 +30,7 @@ offline). Live updates via Server-Sent Events.
 
 | Flag         | Default                           | Meaning                   |
 |--------------|-----------------------------------|---------------------------|
-| `--addr`     | `:8080`                           | Web server listen address |
+| `--addr`     | `:30003`                          | Web server listen address |
 | `--lhm`      | `http://localhost:8085/data.json` | LHM data.json URL         |
 | `--interval` | `1s`                              | Sensor poll interval      |
 
@@ -62,7 +62,7 @@ bun test
 | VRAM  | `GPU Memory Used / GPU Memory Total` (Intel: D3D Dedicated Memory)    |
 
 Missing sensors render as gaps. Inspect all raw sensors at
-<http://localhost:8080/api/sensors> to tweak selection in `src/sensors/metrics.ts`.
+<http://localhost:30003/api/sensors> to tweak selection in `src/sensors/metrics.ts`.
 
 ## Layout
 

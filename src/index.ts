@@ -1,3 +1,4 @@
+import { networkInterfaces } from "node:os";
 import { parseArgs } from "node:util";
 import { errMsg, LHM } from "./sensors/lhm.ts";
 import { select, type Metrics } from "./sensors/metrics.ts";
@@ -18,7 +19,7 @@ const argv = process.argv
 const { values: flags } = parseArgs({
 	args: argv,
 	options: {
-		addr: { type: "string", default: ":8080" },
+		addr: { type: "string", default: ":30003" },
 		lhm: { type: "string", default: "http://localhost:8085/data.json" },
 		interval: { type: "string", default: "1s" },
 	},
@@ -32,7 +33,7 @@ function parseDuration(s: string): number {
 	return Number(m[1]) * unit;
 }
 
-/** Splits ":8080" / "localhost:9000" into Bun.serve options. */
+/** Splits ":30003" / "localhost:9000" into Bun.serve options. */
 function parseAddr(addr: string): { hostname?: string; port: number } {
 	const i = addr.lastIndexOf(":");
 	const port = Number(i < 0 ? addr : addr.slice(i + 1));
@@ -41,6 +42,17 @@ function parseAddr(addr: string): { hostname?: string; port: number } {
 	}
 	const host = i < 0 ? "" : addr.slice(0, i);
 	return { hostname: host || undefined, port };
+}
+
+/** Non-internal IPv4 addresses, for printing URLs reachable from the LAN. */
+function lanAddresses(): string[] {
+	const addrs: string[] = [];
+	for (const ifaces of Object.values(networkInterfaces())) {
+		for (const iface of ifaces ?? []) {
+			if (iface.family === "IPv4" && !iface.internal) addrs.push(iface.address);
+		}
+	}
+	return addrs;
 }
 
 const intervalMs = parseDuration(flags.interval!);
@@ -144,3 +156,9 @@ const server = Bun.serve({
 console.log(
 	`Hi-Web-Mon on http://${hostname ?? "localhost"}:${server.port} (LHM: ${flags.lhm}, interval ${flags.interval})`,
 );
+// Bound to all interfaces: also show LAN URLs for browsers on other devices.
+if (!hostname) {
+	for (const addr of lanAddresses()) {
+		console.log(`  network: http://${addr}:${server.port}`);
+	}
+}

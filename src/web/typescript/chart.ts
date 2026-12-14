@@ -59,7 +59,7 @@ export function createMetricChart(
 				y: {
 					min: 0,
 					max: 100,
-					ticks: { color: "#8a93a2", callback: (v) => v + "%" },
+					ticks: { color: "#8a93a2", stepSize: 25, callback: (v) => v + "%" },
 					grid: { color: "#2a2e37" },
 					border: { color: "#2a2e37" },
 				},
