@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const host = readFileSync(new URL('./remote.key-file.txt', import.meta.url), 'utf8').trim();
@@ -44,3 +45,21 @@ execFileSync('ssh', [
 const destination = `${host}:${directory}/${exe}`;
 execFileSync('scp', [exe, destination], options);
 console.log(`Deployed to ${destination}`);
+
+// Use the login task so the monitor keeps its configured flags and survives SSH logout.
+console.log('Starting Hi-Web-Mon...');
+execFileSync('ssh', [host, 'schtasks.exe', '/Run', '/TN', '\\Hi-Web-Mon'], options);
+
+const url = `http://${address[1]}:30003/`;
+for (let attempt = 1; attempt <= 15; attempt++) {
+	try {
+		const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+		await response.body?.cancel();
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		console.log(`Hi-Web-Mon is responding at ${url}`);
+		break;
+	} catch (error) {
+		if (attempt === 15) throw new Error(`Monitor check failed at ${url}`, { cause: error });
+		await delay(1000);
+	}
+}
