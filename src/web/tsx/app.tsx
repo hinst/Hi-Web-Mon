@@ -34,7 +34,6 @@ export default function App() {
 			key={def.key}
 			def={def}
 			metrics={metrics}
-			sub={def.key === "gpu" ? metrics?.gpuName : undefined}
 		/>
 	));
 	cards.splice(2, 0, <NetworkCard key="network" metrics={metrics} />);

@@ -7,10 +7,9 @@ import { metricColor, tempColor, type MetricDef } from "../typescript/metrics.ts
 interface Props {
 	def: MetricDef;
 	metrics: Metrics | null;
-	sub?: string;
 }
 
-export default function MetricCard({ def, metrics, sub }: Props) {
+export default function MetricCard({ def, metrics }: Props) {
 	const isVram = def.key === "vram";
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
@@ -82,10 +81,7 @@ export default function MetricCard({ def, metrics, sub }: Props) {
 	return (
 		<div className="card">
 			<div className="head">
-				<span className="title">
-					{def.title}
-					{sub ? <span className="sub">{sub}</span> : null}
-				</span>
+				<span className="title">{def.title}</span>
 				{headValue}
 			</div>
 			<div className="chart">
