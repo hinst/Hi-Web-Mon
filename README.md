@@ -5,9 +5,14 @@ with six live charts — **CPU, GPU, RAM, VRAM** usage, **Network** IO and **Dis
 busy time — fed by
 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
-Frontend: vanilla JS + [Chart.js](https://www.chartjs.org/) (npm dependency,
+Frontend: React + [Chart.js](https://www.chartjs.org/) (npm dependency,
 bundled into `dist/app.js` and embedded into the compiled exe — no CDN, works
 offline). Live updates via Server-Sent Events.
+
+The server keeps the last 10 minutes of samples in memory, even with no
+open tabs. Each tab disconnects while hidden and restores the available
+history when it becomes visible or reconnects. Restarting the server clears
+the history.
 
 ## Setup
 

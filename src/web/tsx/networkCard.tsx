@@ -2,7 +2,7 @@ import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
 import {
-	appendNetPoint,
+	updateNetChart,
 	createNetChart,
 	fmtRate,
 	NET_DOWN_COLOR,
@@ -11,17 +11,16 @@ import {
 } from "../typescript/chart.ts";
 
 interface Props {
-	metrics: Metrics | null;
+	history: Metrics[];
 }
 
-export default function NetworkCard({ metrics }: Props) {
+export default function NetworkCard({ history }: Props) {
+	const metrics = history.findLast(sample => sample.ok);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
-	const downRef = useRef<Point[]>([]);
-	const upRef = useRef<Point[]>([]);
 
 	useEffect(() => {
-		const chart = createNetChart(canvasRef.current!, downRef.current, upRef.current);
+		const chart = createNetChart(canvasRef.current!);
 		chartRef.current = chart;
 		return () => {
 			chartRef.current = null;
@@ -31,10 +30,8 @@ export default function NetworkCard({ metrics }: Props) {
 
 	useEffect(() => {
 		const chart = chartRef.current;
-		if (!chart || !metrics) return;
-		const tSec = new Date(metrics.t).getTime() / 1000;
-		appendNetPoint(chart, downRef.current, upRef.current, tSec, metrics.netDown, metrics.netUp);
-	}, [metrics]);
+		if (chart) updateNetChart(chart, history);
+	}, [history]);
 
 	return (
 		<div className="card">

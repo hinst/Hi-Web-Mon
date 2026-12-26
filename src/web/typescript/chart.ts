@@ -1,8 +1,9 @@
 import Chart from "chart.js/auto";
 import type { ChartDataset, ScaleOptions, TooltipItem } from "chart.js";
-import type { DiskMetric } from "../../sensors/metrics.ts";
+import type { DiskMetric, Metrics } from "../../sensors/metrics.ts";
 
-const WINDOW_S = 600; // rolling 10-minute window
+import { WINDOW_S } from "../../history.ts";
+import type { MetricDef } from "./metrics.ts";
 
 /** Pre-parsed chart point; y is null when the sensor has no data (gap). */
 export interface Point {
@@ -109,17 +110,13 @@ function createLineChart(
 	});
 }
 
-/** Creates a line chart bound to `buf` (sorted {x, y} points, mutated in place).
- * `shared` adds a second "Shared" series; the main series is then labelled
- * "Dedicated". */
 export function createMetricChart(
 	canvas: HTMLCanvasElement,
 	color: string,
-	buf: Point[],
-	shared?: { color: string; buf: Point[] },
+	shared: boolean,
 ): Chart<"line", Point[]> {
-	const datasets = [lineDataset(shared ? "Dedicated" : "%", color, buf)];
-	if (shared) datasets.push(lineDataset("Shared", shared.color, shared.buf, false));
+	const datasets = [lineDataset(shared ? "Dedicated" : "%", color, [])];
+	if (shared) datasets.push(lineDataset("Shared", VRAM_SHARED_COLOR, [], false));
 	return createLineChart(
 		canvas,
 		datasets,
@@ -142,7 +139,6 @@ export function setMetricColor(chart: Chart<"line", Point[]>, color: string): vo
 	if (!ds || ds.borderColor === color) return;
 	ds.borderColor = color;
 	ds.backgroundColor = fillColor(color);
-	chart.update("none");
 }
 
 const RATE_FLOOR = 10; // KB/s; keeps the axis calm while the link is idle
@@ -150,14 +146,12 @@ const RATE_FLOOR = 10; // KB/s; keeps the axis calm while the link is idle
 /** Creates a download/upload chart whose rate axis follows the traffic. */
 export function createNetChart(
 	canvas: HTMLCanvasElement,
-	bufDown: Point[],
-	bufUp: Point[],
 ): Chart<"line", Point[]> {
 	return createLineChart(
 		canvas,
 		[
-			lineDataset("Download", NET_DOWN_COLOR, bufDown),
-			lineDataset("Upload", NET_UP_COLOR, bufUp),
+			lineDataset("Download", NET_DOWN_COLOR, []),
+			lineDataset("Upload", NET_UP_COLOR, []),
 		],
 		{
 			position: "right",
@@ -180,7 +174,6 @@ export function setGBScale(chart: Chart<"line", Point[]>, totalGB: number | null
 	if (totalGB == null || totalGB <= 0) {
 		if (current) {
 			delete scales.yGB;
-			chart.update("none");
 		}
 		return;
 	}
@@ -195,50 +188,33 @@ export function setGBScale(chart: Chart<"line", Point[]>, totalGB: number | null
 		grid: { drawOnChartArea: false, color: GRID_COLOR },
 		border: { color: GRID_COLOR },
 	};
+}
+
+function points(history: Metrics[], read: (sample: Metrics) => number | null): Point[] {
+	return history.map(sample => ({
+		x: Date.parse(sample.t) / 1000,
+		y: sample.ok ? read(sample) : null,
+	}));
+}
+
+function redraw(chart: Chart<"line", Point[]>, history: Metrics[]): void {
+	const last = history.at(-1);
+	const end = last ? Date.parse(last.t) / 1000 : Date.now() / 1000;
+	chart.options.scales!.x!.min = end - WINDOW_S;
+	chart.options.scales!.x!.max = end;
 	chart.update("none");
 }
 
-function trim(buf: Point[], cutoff: number): void {
-	while (buf.length && buf[0].x < cutoff) buf.shift();
-}
-
-/** Slides the rolling time window; returns the cutoff for trimming. */
-function slideWindow(chart: Chart<"line", Point[]>, tSec: number): number {
-	const cutoff = tSec - WINDOW_S;
-	chart.options.scales!.x!.min = cutoff;
-	chart.options.scales!.x!.max = tSec;
-	return cutoff;
-}
-
-/** Appends a sample, trims the rolling window and redraws without animation. */
-export function appendPoint(
+export function updateMetricChart(
 	chart: Chart<"line", Point[]>,
-	buf: Point[],
-	tSec: number,
-	value: number | null,
+	history: Metrics[],
+	key: MetricDef["key"],
 ): void {
-	buf.push({ x: tSec, y: value });
-	trim(buf, slideWindow(chart, tSec));
-	chart.update("none");
-}
-
-/** Appends a dedicated/shared VRAM sample pair and redraws without animation.
- * The % axis stays fixed at 0..100; shared values above 100 clip at the top
- * (the header still shows the true percentage). */
-export function appendVramPoint(
-	chart: Chart<"line", Point[]>,
-	buf: Point[],
-	bufShared: Point[],
-	tSec: number,
-	value: number | null,
-	shared: number | null,
-): void {
-	buf.push({ x: tSec, y: value });
-	bufShared.push({ x: tSec, y: shared });
-	const cutoff = slideWindow(chart, tSec);
-	trim(buf, cutoff);
-	trim(bufShared, cutoff);
-	chart.update("none");
+	chart.data.datasets[0].data = points(history, sample => sample[key]);
+	if (key === "vram") {
+		chart.data.datasets[1].data = points(history, sample => sample.vramShared);
+	}
+	redraw(chart, history);
 }
 
 /** Rounds up to a 1/2/5 × 10^n step so the rate axis stays readable. */
@@ -262,30 +238,13 @@ function setRateScale(chart: Chart<"line", Point[]>, bufDown: Point[], bufUp: Po
 	(y.ticks as { stepSize?: number }).stepSize = max / 4;
 }
 
-/** Appends a download/upload sample pair and redraws without animation. */
-export function appendNetPoint(
-	chart: Chart<"line", Point[]>,
-	bufDown: Point[],
-	bufUp: Point[],
-	tSec: number,
-	down: number | null,
-	up: number | null,
-): void {
-	bufDown.push({ x: tSec, y: down });
-	bufUp.push({ x: tSec, y: up });
-	const cutoff = slideWindow(chart, tSec);
-	trim(bufDown, cutoff);
-	trim(bufUp, cutoff);
-	setRateScale(chart, bufDown, bufUp);
-	chart.update("none");
-}
-
-/** One drive's series on the shared disk chart: its buffer plus identity. */
-export interface DiskSeries {
-	id: string;
-	name: string;
-	color: string;
-	buf: Point[];
+export function updateNetChart(chart: Chart<"line", Point[]>, history: Metrics[]): void {
+	const down = points(history, sample => sample.netDown);
+	const up = points(history, sample => sample.netUp);
+	chart.data.datasets[0].data = down;
+	chart.data.datasets[1].data = up;
+	setRateScale(chart, down, up);
+	redraw(chart, history);
 }
 
 /** Creates the multi-drive busy-time chart (0..100%, legend on). */
@@ -306,36 +265,23 @@ export function createDiskChart(canvas: HTMLCanvasElement): Chart<"line", Point[
 	);
 }
 
-/** Reconciles per-drive datasets with the latest sample, appends a point to
- * each drive, slides the rolling window and redraws. `nextColor` assigns a
- * palette color to drives seen for the first time. */
-export function appendDiskPoints(
+/** Keep dataset identity so legend visibility survives updates. */
+export function updateDiskChart(
 	chart: Chart<"line", Point[]>,
-	series: Map<string, DiskSeries>,
+	history: Metrics[],
 	disks: DiskMetric[],
-	tSec: number,
-	nextColor: () => string,
 ): void {
-	const present = new Set(disks.map((d) => d.id));
-	for (const [id, s] of series) {
-		if (present.has(id)) continue;
-		const i = chart.data.datasets.findIndex((ds) => ds.data === s.buf);
-		if (i >= 0) chart.data.datasets.splice(i, 1);
-		series.delete(id);
-	}
-	for (const d of disks) {
-		let s = series.get(d.id);
-		if (!s) {
-			s = { id: d.id, name: d.name, color: nextColor(), buf: [] };
-			series.set(d.id, s);
-			chart.data.datasets.push(lineDataset(d.name, s.color, s.buf, false));
-		}
-		const cur = s;
-		const ds = chart.data.datasets.find((ds) => ds.data === cur.buf);
-		if (ds && ds.label !== d.name) ds.label = d.name;
-		cur.buf.push({ x: tSec, y: d.busy });
-	}
-	const cutoff = slideWindow(chart, tSec);
-	for (const s of series.values()) trim(s.buf, cutoff);
-	chart.update("none");
+	type DriveDataset = ChartDataset<"line", Point[]> & { driveId: string };
+	const previous = chart.data.datasets as DriveDataset[];
+	chart.data.datasets = disks.map((disk, i) => {
+		const dataset = previous.find(ds => ds.driveId === disk.id) ?? {
+			...lineDataset(disk.name, DISK_PALETTE[i % DISK_PALETTE.length], [], false),
+			driveId: disk.id,
+		};
+		dataset.label = disk.name;
+		dataset.borderColor = DISK_PALETTE[i % DISK_PALETTE.length];
+		dataset.data = points(history, sample => sample.disks?.find(d => d.id === disk.id)?.busy ?? null);
+		return dataset;
+	});
+	redraw(chart, history);
 }

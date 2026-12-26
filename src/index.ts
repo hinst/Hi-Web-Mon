@@ -1,5 +1,6 @@
 import { networkInterfaces } from "node:os";
 import { parseArgs } from "node:util";
+import { recentSamples } from "./history.ts";
 import { errMsg, LHM } from "./sensors/lhm.ts";
 import { select, type Metrics } from "./sensors/metrics.ts";
 import { queryWinDisks, type WinDisk } from "./sensors/disks.ts";
@@ -83,7 +84,7 @@ if (process.platform === "win32") {
 
 // Hub: fans out SSE payloads to all connected browsers.
 const clients = new Set<ReadableStreamDefaultController<string>>();
-let latest: string | null = null; // last SSE payload, replayed to new clients
+let history: Metrics[] = [];
 
 function broadcast(payload: string): void {
 	const frame = `data: ${payload}\n\n`;
@@ -118,9 +119,10 @@ async function pollOnce(): Promise<Metrics> {
 }
 
 setInterval(async () => {
-	const payload = JSON.stringify(await pollOnce());
-	latest = payload;
-	broadcast(payload);
+	const sample = await pollOnce();
+	history.push(sample);
+	history = recentSamples(history, Date.now());
+	broadcast(JSON.stringify(sample));
 }, intervalMs);
 
 function sseResponse(req: Request): Response {
@@ -129,7 +131,8 @@ function sseResponse(req: Request): Response {
 		start(c) {
 			ctrl = c;
 			clients.add(c);
-			if (latest !== null) c.enqueue(`data: ${latest}\n\n`);
+			history = recentSamples(history, Date.now());
+			c.enqueue(`event: history\ndata: ${JSON.stringify(history)}\n\n`);
 		},
 		cancel() {
 			clients.delete(ctrl);

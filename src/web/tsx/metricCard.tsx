@@ -1,28 +1,22 @@
 import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
-import { appendPoint, appendVramPoint, createMetricChart, fmtPercent, fmtTemp, setGBScale, setMetricColor, VRAM_SHARED_COLOR, type Point } from "../typescript/chart.ts";
+import { updateMetricChart, createMetricChart, fmtPercent, fmtTemp, setGBScale, setMetricColor, VRAM_SHARED_COLOR, type Point } from "../typescript/chart.ts";
 import { metricColor, tempColor, type MetricDef } from "../typescript/metrics.ts";
 
 interface Props {
 	def: MetricDef;
-	metrics: Metrics | null;
+	history: Metrics[];
 }
 
-export default function MetricCard({ def, metrics }: Props) {
+export default function MetricCard({ def, history }: Props) {
+	const metrics = history.findLast(sample => sample.ok);
 	const isVram = def.key === "vram";
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
-	const bufRef = useRef<Point[]>([]);
-	const bufSharedRef = useRef<Point[]>([]);
 
 	useEffect(() => {
-		const chart = createMetricChart(
-			canvasRef.current!,
-			def.color,
-			bufRef.current,
-			isVram ? { color: VRAM_SHARED_COLOR, buf: bufSharedRef.current } : undefined,
-		);
+		const chart = createMetricChart(canvasRef.current!, def.color, isVram);
 		chartRef.current = chart;
 		return () => {
 			chartRef.current = null;
@@ -32,24 +26,12 @@ export default function MetricCard({ def, metrics }: Props) {
 
 	useEffect(() => {
 		const chart = chartRef.current;
-		if (!chart || !metrics) return;
-		setMetricColor(chart, metricColor(def, metrics.gpuName));
-		const tSec = new Date(metrics.t).getTime() / 1000;
-		if (isVram) {
-			setGBScale(chart, metrics.vramTotalGB ?? null);
-			appendVramPoint(
-				chart,
-				bufRef.current,
-				bufSharedRef.current,
-				tSec,
-				metrics.vram,
-				metrics.vramShared,
-			);
-		} else {
-			if (def.key === "ram") setGBScale(chart, metrics.ramTotalGB ?? null);
-			appendPoint(chart, bufRef.current, tSec, metrics[def.key]);
-		}
-	}, [metrics, def.key]);
+		if (!chart) return;
+		setMetricColor(chart, metricColor(def, metrics?.gpuName));
+		if (isVram) setGBScale(chart, metrics?.vramTotalGB ?? null);
+		if (def.key === "ram") setGBScale(chart, metrics?.ramTotalGB ?? null);
+		updateMetricChart(chart, history, def.key);
+	}, [history, def, metrics, isVram]);
 
 	const value = metrics ? metrics[def.key] : null;
 	const temp =

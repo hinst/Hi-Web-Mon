@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
+import { recentSamples } from "../../history.ts";
 import { METRICS } from "../typescript/metrics.ts";
 import MetricCard from "./metricCard.tsx";
 import NetworkCard from "./networkCard.tsx";
@@ -7,21 +8,35 @@ import DiskCard from "./diskCard.tsx";
 
 export default function App() {
 	const [ok, setOk] = useState(false);
-	const [metrics, setMetrics] = useState<Metrics | null>(null);
+	const [history, setHistory] = useState<Metrics[]>([]);
 
 	useEffect(() => {
-		const es = new EventSource("/events");
-		es.onmessage = (ev: MessageEvent<string>) => {
-			const m: Metrics = JSON.parse(ev.data);
-			if (!m.ok) {
-				setOk(false);
-				return;
-			}
-			setOk(true);
-			setMetrics(m);
+		let stream: EventSource | null = null;
+		function syncVisibility() {
+			stream?.close();
+			stream = null;
+			if (document.hidden) return;
+
+			const es = new EventSource("/events");
+			stream = es;
+			es.addEventListener("history", (ev: MessageEvent<string>) => {
+				const samples: Metrics[] = JSON.parse(ev.data);
+				setOk(samples.at(-1)?.ok ?? false);
+				setHistory(samples);
+			});
+			es.onmessage = (ev: MessageEvent<string>) => {
+				const sample: Metrics = JSON.parse(ev.data);
+				setOk(sample.ok);
+				setHistory(prev => [...recentSamples(prev, Date.parse(sample.t)), sample]);
+			};
+			es.onerror = () => setOk(false);
+		}
+		syncVisibility();
+		document.addEventListener("visibilitychange", syncVisibility);
+		return () => {
+			document.removeEventListener("visibilitychange", syncVisibility);
+			stream?.close();
 		};
-		es.onerror = () => setOk(false);
-		return () => es.close();
 	}, []);
 
 	useEffect(() => {
@@ -33,16 +48,16 @@ export default function App() {
 		<MetricCard
 			key={def.key}
 			def={def}
-			metrics={metrics}
+			history={history}
 		/>
 	));
-	cards.splice(2, 0, <NetworkCard key="network" metrics={metrics} />);
+	cards.splice(2, 0, <NetworkCard key="network" history={history} />);
 
 	return (
 		<>
 			<main>
 				{cards}
-				<DiskCard metrics={metrics} />
+				<DiskCard history={history} />
 			</main>
 		</>
 	);

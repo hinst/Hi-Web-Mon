@@ -2,22 +2,19 @@ import type Chart from "chart.js/auto";
 import { useEffect, useRef } from "react";
 import type { Metrics } from "../../sensors/metrics.ts";
 import {
-	appendDiskPoints,
+	updateDiskChart,
 	createDiskChart,
-	DISK_PALETTE,
-	type DiskSeries,
 	type Point,
 } from "../typescript/chart.ts";
 
 interface Props {
-	metrics: Metrics | null;
+	history: Metrics[];
 }
 
-export default function DiskCard({ metrics }: Props) {
+export default function DiskCard({ history }: Props) {
+	const metrics = history.findLast(sample => sample.ok);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const chartRef = useRef<Chart<"line", Point[]> | null>(null);
-	const seriesRef = useRef<Map<string, DiskSeries>>(new Map());
-	const colorIdxRef = useRef(0);
 
 	useEffect(() => {
 		const chart = createDiskChart(canvasRef.current!);
@@ -30,16 +27,8 @@ export default function DiskCard({ metrics }: Props) {
 
 	useEffect(() => {
 		const chart = chartRef.current;
-		if (!chart || !metrics) return;
-		const tSec = new Date(metrics.t).getTime() / 1000;
-		appendDiskPoints(
-			chart,
-			seriesRef.current,
-			metrics.disks ?? [],
-			tSec,
-			() => DISK_PALETTE[colorIdxRef.current++ % DISK_PALETTE.length],
-		);
-	}, [metrics]);
+		if (chart) updateDiskChart(chart, history, metrics?.disks ?? []);
+	}, [history, metrics]);
 
 	const count = metrics?.disks?.length ?? 0;
 
